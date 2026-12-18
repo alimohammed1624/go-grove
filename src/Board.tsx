@@ -5,6 +5,11 @@ export function Stone({ color, marked = false }: { color: Color; marked?: boolea
   return <i aria-hidden className={'stone ' + color + (marked ? ' marked' : '')} />
 }
 
+// Restore the roving keyboard cursor when a lesson hands control back.
+export function focusBoard() {
+  document.querySelector<HTMLButtonElement>('.crossing[tabindex="0"]')?.focus({ preventScroll: true })
+}
+
 export interface BoardProps {
   pos: Position
   onPlay: (at: number) => void
@@ -14,6 +19,7 @@ export interface BoardProps {
   miss?: number
   target?: number
   marks?: number[]
+  focus?: number[]
   removed?: number[]
   owners?: string[]
   frozen?: boolean
@@ -29,6 +35,7 @@ export function Board({
   last,
   target,
   marks,
+  focus,
   removed,
   owners,
   frozen,
@@ -95,11 +102,13 @@ export function Board({
               const value = cells[i]
               const star = size > 5 && (i === mid || (dotIndices.includes(x) && dotIndices.includes(y)))
               const isLiberty = marks?.includes(i)
+              const highlighted = focus?.includes(i)
               const label = [
                 point,
                 value === 'B' ? 'black stone' : value === 'W' ? 'white stone' : 'empty',
                 target === i ? 'suggested move' : '',
                 picked === i ? 'selected' : '',
+                highlighted ? 'highlighted' : '',
                 i === last ? 'last move' : '',
                 isLiberty ? 'liberty, red dot' : '',
                 value === '.' && owners
@@ -120,7 +129,10 @@ export function Board({
                     data-index={i}
                     data-point={point}
                     className={
-                      'crossing' + (i === last ? ' latest' : '') + (i === miss ? ' missed' : '')
+                      'crossing' +
+                      (i === last ? ' latest' : '') +
+                      (i === miss ? ' missed' : '') +
+                      (highlighted ? ' highlighted' : '')
                     }
                     aria-disabled={frozen || undefined}
                     onKeyDown={(e) => navigate(e, i)}
@@ -130,6 +142,7 @@ export function Board({
                     }}
                   >
                     {star && <i aria-hidden className="hoshi" />}
+                    {i === picked && <i className="picked" />}
                     {value !== '.' ? (
                       <Stone color={value as Color} marked={last === i} />
                     ) : (
@@ -141,7 +154,6 @@ export function Board({
                           </i>
                         )}
                         {isLiberty && <i className="liberty" />}
-                        {i === picked && <i className="picked" />}
                         {owners && owners[i] !== '.' && <i className={'territory ' + owners[i]} />}
                         {removed?.includes(i) && (
                           <i className="captured">

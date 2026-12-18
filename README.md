@@ -7,8 +7,10 @@ Learn the board game Go with Mochi. Start on an empty 5×5 board. Place your fir
 ## Playing
 
 - **Learn** opens 34 puzzles across eight lessons. Tap or click a crossing to play. Use the arrow keys and Enter or Space on a keyboard.
-- **Hint** gives a clue. **Show me** demonstrates a move. In the first lesson, choose **Try it** when you’re ready to play the move yourself. Later demonstrations rewind automatically.
-- **See before** and **See after** let you compare the board on either side of a capture in the first lesson. To replay the introduction, choose **Learn → First captures → Your first stone**.
+- **Hint** gives a clue. **Show me** demonstrates a move. Choose **Try it** when you’re ready to return to the same position and try for yourself.
+- Each new lesson starts with a short question about the position. Identify a group, predict an escape or find the wall around your territory. These selections leave the stones in place. Review skips these questions and the opening markings.
+- **See before** and **See after** let you compare positions and explanations. In later lessons, take your time reading a threat, then choose **Watch White** to see the reply.
+- Test whether White can play inside a pair of eyes and count Black’s area before finishing the scoring lesson.
 - **Practice** offers 5×5, 7×7 and 9×9 boards against a simple computer opponent or a friend sharing the device.
 - **Progress** keeps track of completed puzzles and practice results. Solve assisted puzzles again without help to clear them from review.
 

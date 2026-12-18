@@ -16,7 +16,9 @@ import {
   type Color,
   type Turn,
 } from '../src/go.ts'
-import { answers, attempt, course, initial, nextPuzzle, replyTo } from '../src/course.ts'
+import { answers, attempt, course, initial, lessons, nextPuzzle, replyTo } from '../src/course.ts'
+
+import { annotations } from '../src/lessonView.ts'
 
 function move(p: Position, point: string, color: Color = 'B') {
   const res = play(p, index(p, point), color)
@@ -181,6 +183,76 @@ test('all six opening paths capture just the center stone on the fourth move', (
   assert.deepEqual(answers(reviewBoard, review.steps[0]), [index(reviewBoard, 'E4')])
 })
 
+test('the seven lesson openings select points or stones without changing the board', () => {
+  const selections = ['D4 E4', 'D4', 'B3 C2 C4 D3', 'A3 F6', 'F5', 'A1 B1 C1', 'B1 B2 B3 B4 B5']
+  for (const [n, lesson] of lessons.slice(1).entries()) {
+    const board = initial(lesson.puzzles[0])
+    const study = lesson.opening!
+    assert.ok(study.demo && study.explain)
+    assert.equal(study.goal.kind, 'inspect')
+    assert.deepEqual(
+      answers(board, study)
+        .map((i) => coord(board, i))
+        .sort(),
+      selections[n].split(' '),
+    )
+    for (let i = 0; i < board.cells.length; i++) {
+      const choice = attempt(board, study, i)
+      assert.equal(choice.pos, board)
+      assert.deepEqual(choice.captured, [])
+      if (!choice.ok) assert.ok(choice.note)
+    }
+  }
+})
+
+test('shown liberties are distinct and belong to the indicated groups', () => {
+  for (const [id, point, expected] of [
+    [7, 'D4', 'B4 C5 D3 E5 F4'],
+    [10, 'D3', 'E4'],
+    [10, 'E4', 'D3'],
+    [11, 'E4', 'E3 E5 F4'],
+    [12, 'D4', 'D5 E3 E6 F5'],
+    [13, 'F4', 'D3 E4'],
+    [16, 'A1', 'A2 B1'],
+    [20, 'D4', 'C5 E3'],
+    [21, 'B2', 'A2 B1 C2'],
+    [22, 'A1', 'B1'],
+    [22, 'B1', 'A1'],
+    [25, 'F6', 'E7 G6 G7'],
+    [26, 'B1', 'A1 C1'],
+    [27, 'G6', 'G5 G7'],
+  ] as const) {
+    const puzzle = course[id]
+    const board = initial(puzzle)
+    const at = index(board, point)
+    const s = puzzle.steps[0]
+    const move = attempt(board, s, at)
+    assert.ok(move.ok)
+    const { dots } = annotations(move.pos, s, 'result', at)
+    assert.deepEqual(dots.map((i) => coord(board, i)).sort(), expected.split(' '), s.title)
+    if (s.check === 'eyes')
+      for (const eye of dots) assert.deepEqual(play(move.pos, eye, 'W'), { ok: false, error: 'suicide' })
+  }
+  const board = initial(course[15])
+  const s = course[15].steps[0]
+  for (const picked of ['B3', 'C4', 'D3', 'C2']) {
+    const at = index(board, picked)
+    assert.deepEqual(annotations(board, s, 'prompt', at).dots, chain(board, at).liberties)
+  }
+  const forbidden = index(board, 'C3')
+  const outside = annotations(board, s, 'result', forbidden).dots
+  assert.deepEqual(outside.map((i) => coord(board, i)).sort(), [
+    'A3',
+    'B2',
+    'B4',
+    'C1',
+    'C5',
+    'D2',
+    'D4',
+    'E3',
+  ])
+})
+
 // Independently enumerated goal fixtures catch both unintended extra answers
 // and legal alternatives that an overly specific validator might reject.
 const expected = [
@@ -224,6 +296,8 @@ course.forEach((puzzle, id) => {
   test('Puzzle ' + (id + 1) + ' · ' + puzzle.steps[0].title, () => {
     function check(p: Position, t: number, branch?: string) {
       const s = puzzle.steps[t]
+      if (puzzle.chapter) assert.ok(s.before, 'explain the position before the move')
+      if (s.reply) assert.ok(s.demo, 'explain the move before White replies')
       for (const [i, v] of [...p.cells].entries()) {
         if (v !== '.') assert.ok(chain(p, i).liberties.length, 'dead stone on ' + coord(p, i))
         const m = attempt(p, s, i)
@@ -237,6 +311,13 @@ course.forEach((puzzle, id) => {
       assert.deepEqual(accepted.map((at) => coord(p, at)).sort(), branch ? [branch] : fixture.sort())
       for (const at of accepted) {
         const m = attempt(p, s, at)
+        for (const view of ['prompt', 'before', 'result'] as const) {
+          const position = view === 'result' ? m.pos : p
+          const { dots, focus } = annotations(position, s, view, at)
+          for (const dot of dots) assert.equal(position.cells[dot], '.')
+          for (const highlighted of focus) assert.match(position.cells[highlighted], /B|W/)
+          assert.equal(dots.length, new Set(dots).size)
+        }
         const reply = replyTo(s, p, at)
         assert.equal(Boolean(reply), t < puzzle.steps.length - 1)
         if (reply) check(move(m.pos, reply, 'W').pos, t + 1, id === 22 ? coord(p, at) : undefined)

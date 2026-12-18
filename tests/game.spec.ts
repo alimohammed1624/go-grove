@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { course, answers, initial, attempt, replyTo } from '../src/course.ts'
+import { course, lessons, answers, initial, attempt, replyTo } from '../src/course.ts'
 import { coord, index, play } from '../src/go.ts'
 
 const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
@@ -25,6 +25,12 @@ test('play the full course on a phone, including opponent replies and ko', async
   await open(page)
   for (const [id, puzzle] of course.entries()) {
     let pos = initial(puzzle)
+    const opening = puzzle.number === 0 && lessons[puzzle.chapter].opening
+    if (opening) {
+      await expect(page.locator('h1')).toHaveText(opening.title)
+      await point(page, coord(pos, answers(pos, opening)[0])).tap()
+    }
+    if (puzzle.lastWhite) await button(page, 'Watch capture').tap()
     for (const s of puzzle.steps) {
       await expect(page.locator('h1')).toHaveText(s.title)
       const move = answers(pos, s)[0]
@@ -33,7 +39,10 @@ test('play the full course on a phone, including opponent replies and ko', async
       await expect(choice).toBeEnabled()
       await choice.tap()
       const reply = replyTo(s, pos, move)
+      if (s.check === 'eyes') await point(page, 'C1').tap()
+      if (s.check === 'area') await button(page, '10').tap()
       if (reply) {
+        if (puzzle.chapter) await button(page, 'Watch White').tap()
         const res = play(next.pos, index(pos, reply), 'W')
         if (!res.ok) throw Error('invalid reply')
         pos = res.pos
@@ -198,7 +207,9 @@ test('preserve a ladder through Progress and support both snapback paths', async
   await button(page, 'Learn').click()
   await page.getByRole('button', { name: /The ladder/ }).click()
   await page.getByRole('button', { name: /Read ahead/ }).click()
+  await playAt(page, 'F5')
   await playAt(page, 'E6')
+  await button(page, 'Watch White').click()
   await expect(page.locator('h1')).toHaveText('Turn the corner')
   await button(page, 'Progress').click()
   await button(page, 'Continue learning').click()
@@ -208,11 +219,219 @@ test('preserve a ladder through Progress and support both snapback paths', async
   await page.getByRole('button', { name: /Set a snapback/ }).click()
   for (const move of ['B1', 'A1']) {
     await playAt(page, move)
+    await button(page, 'Watch White').click()
     await expect(page.locator('h1')).toHaveText('Snap back')
     await playAt(page, move)
     await expect(page.locator('.copy p')).toContainText('snapback')
-    await button(page, 'Restart puzzle').click()
+    await button(page, 'Replay').click()
   }
+})
+
+async function selectPuzzle(page: Page, id: number) {
+  const puzzle = course[id]
+  await button(page, 'Learn').click()
+  const row = page.locator('.lesson-row').nth(puzzle.chapter)
+  if ((await row.getAttribute('aria-expanded')) !== 'true') await row.click()
+  await page.locator('.puzzle-list button').nth(puzzle.number).click()
+}
+
+async function saved(page: Page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('go-grove-v1')!))
+}
+
+const stones = (page: Page) =>
+  page
+    .locator('.crossing')
+    .evaluateAll((cells) =>
+      cells
+        .map((cell) =>
+          cell.querySelector(':scope > .stone.B')
+            ? 'B'
+            : cell.querySelector(':scope > .stone.W')
+              ? 'W'
+              : '.',
+        )
+        .join(''),
+    )
+
+async function fits(page: Page) {
+  const layout = await page.evaluate(() => {
+    const nav = document.querySelector('nav')!
+    const limit =
+      getComputedStyle(nav).position === 'fixed' ? nav.getBoundingClientRect().top : innerHeight
+    const elements = document.querySelectorAll('.board, .board-status, .copy p, .actions button')
+    return [...elements]
+      .filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.left < 0 || r.top < 0 || r.right > innerWidth + 0.5 || r.bottom > limit + 0.5
+      })
+      .map((el) => el.className)
+  })
+  expect(layout).toEqual([])
+}
+
+test('later lessons teach on the position, and examples leave progress untouched', async ({ page }) => {
+  await open(page)
+  const title = page.locator('h1')
+  const copy = page.locator('.copy p')
+  for (const [n, id] of [5, 10, 15, 19, 23, 26, 30].entries()) {
+    await page.setViewportSize(n % 2 ? { width: 568, height: 320 } : { width: 320, height: 568 })
+    await page.emulateMedia({ colorScheme: n % 2 ? 'light' : 'dark' })
+    await selectPuzzle(page, id)
+    const puzzle = course[id]
+    const opening = lessons[puzzle.chapter].opening!
+    const base = initial(puzzle)
+    const s = puzzle.steps[0]
+    await expect(title).toHaveText(opening.title)
+    await fits(page)
+    await playAt(page, base.size === 5 ? 'E5' : 'G7')
+    await expect(copy).toHaveText(opening.explain!)
+    await expect(title).toHaveText(opening.title)
+    await button(page, 'Hint').click()
+    await expect(copy).toHaveText(opening.hint)
+    await button(page, 'Show me').click()
+    await expect(copy).toHaveText(opening.demo!)
+    await expect(page.locator('.picked')).toHaveCount(1)
+    expect(await stones(page)).toBe(base.cells)
+    await fits(page)
+    await button(page, 'Try it').click()
+    await expect(copy).toHaveText(opening.prompt)
+    const selection = answers(base, opening).at(-1)!
+    await point(page, coord(base, selection)).press('Enter')
+    await expect(title).toHaveText(s.title)
+    expect(await stones(page)).toBe(base.cells)
+    await fits(page)
+    await button(page, 'Show me').click()
+    await expect(copy).toHaveText(s.demo ?? puzzle.success)
+    const demo = attempt(base, s, answers(base, s)[0])
+    expect(await stones(page)).toBe(demo.pos.cells)
+    await fits(page)
+    await button(page, 'See before').click()
+    await expect(copy).toHaveText(s.before!)
+    expect(await stones(page)).toBe(base.cells)
+    await fits(page)
+    await button(page, 'See after').click()
+    expect(await stones(page)).toBe(demo.pos.cells)
+    await button(page, 'Try it').press('Enter')
+    await expect(point(page, coord(base, selection))).toBeFocused()
+    await expect(copy).toHaveText(s.prompt)
+    await expect(page.locator('.picked')).toHaveCount(0)
+    expect(await stones(page)).toBe(base.cells)
+    await button(page, 'Restart puzzle').click()
+    await expect(title).toHaveText(opening.title)
+    expect(await saved(page)).toMatchObject({ current: id, solved: [], review: [] })
+  }
+})
+
+test('guided groups become an unmarked review after reload', async ({ page }) => {
+  await open(page)
+  await selectPuzzle(page, 5)
+  await playAt(page, 'B6')
+  await expect(page.locator('.highlighted')).toHaveCount(2)
+  await playAt(page, 'E4')
+  await expect(point(page, 'E3')).toHaveAccessibleName(/liberty/)
+  await playAt(page, 'E3')
+  await expect(page.locator('.board-status')).toContainText('2 captured')
+  await button(page, 'See before').click()
+  await expect(point(page, 'D4')).toHaveAccessibleName(/white stone/)
+  await button(page, 'See after').click()
+  await expect(point(page, 'D4')).toHaveAccessibleName('D4, empty')
+  expect(await saved(page)).toMatchObject({ current: 6, solved: [5], review: [5] })
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Diagonal neighbors')
+  await button(page, 'Progress').click()
+  await button(page, 'Review 1 puzzle').click()
+  await expect(page.locator('h1')).toHaveText('Capture a pair')
+  await expect(page.locator('.copy p')).toHaveText(course[5].steps[0].recall!)
+  await expect(page.locator('.target, .highlighted, .liberty')).toHaveCount(0)
+  await playAt(page, 'D4')
+  await expect(page.locator('.target, .highlighted, .liberty')).toHaveCount(0)
+  await playAt(page, 'E3')
+  expect(await saved(page)).toMatchObject({ current: 6, solved: [5], review: [] })
+})
+
+test('a learner can inspect ko and step through the threat and reply', async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 })
+  await open(page)
+  await selectPuzzle(page, 17)
+  const before = await stones(page)
+  await expect(point(page, 'C3')).toHaveAccessibleName(/black stone, highlighted/)
+  await expect(point(page, 'C4')).toHaveAccessibleName(/suggested move/)
+  await playAt(page, 'C4')
+  await expect(point(page, 'C4')).toHaveAccessibleName(/white stone, last move/)
+  const after = await stones(page)
+  await playAt(page, 'A1')
+  await expect(page.locator('.copy p')).toContainText('doesn’t recreate')
+  await playAt(page, 'C3')
+  expect(await stones(page)).toBe(after)
+  await expect(point(page, 'C3')).toHaveAccessibleName(/empty, selected/)
+  await button(page, 'See before').click()
+  expect(await stones(page)).toBe(before)
+  await fits(page)
+  await button(page, 'See after').click()
+  expect(await stones(page)).toBe(after)
+  await selectPuzzle(page, 18)
+  await button(page, 'Watch capture').click()
+  await playAt(page, 'C3')
+  await expect(page.locator('.copy p')).toContainText('Ko!')
+  await playAt(page, 'G6')
+  await expect(point(page, 'F7')).toHaveAccessibleName(/liberty/)
+  await button(page, 'See before').click()
+  await expect(point(page, 'G6')).toHaveAccessibleName(/empty/)
+  await button(page, 'Watch White').click()
+  await expect(point(page, 'F7')).toHaveAccessibleName(/white stone, last move/)
+  await expect(point(page, 'G6')).toHaveAccessibleName(/black stone/)
+  await playAt(page, 'C3')
+  await expect(point(page, 'C4')).toHaveAccessibleName('C4, empty')
+  await expect(point(page, 'C3')).toHaveAccessibleName(/black stone/)
+})
+
+test('test both eyes and count territory before awarding progress', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await open(page)
+  for (const eye of ['A1', 'C1']) {
+    await selectPuzzle(page, 26)
+    await playAt(page, 'B1')
+    await playAt(page, 'B1')
+    await expect(page.locator('h1')).toHaveText('Can White play?')
+    await expect(page.locator('.liberty')).toHaveCount(2)
+    if (eye === 'A1') {
+      await playAt(page, 'G7')
+      await expect(page.locator('.copy p')).toContainText('two red dots')
+      expect((await saved(page)).solved).toEqual([])
+    }
+    await fits(page)
+    const twoEyes = await stones(page)
+    await playAt(page, eye)
+    await expect(page.locator('.copy p')).toContainText('self-capture')
+    await expect(point(page, eye)).toHaveAccessibleName(/selected/)
+    expect(await stones(page)).toBe(twoEyes)
+    expect((await saved(page)).solved).toEqual([26])
+    await button(page, 'See before').click()
+    await expect(page.locator('.liberty')).toHaveCount(3)
+  }
+  await selectPuzzle(page, 30)
+  await playAt(page, 'B2')
+  await playAt(page, 'C1')
+  await expect(page.locator('.copy p')).toContainText('neutral')
+  await playAt(page, 'A2')
+  await expect(page.locator('.territory.B')).toHaveCount(5)
+  await expect(page.locator('.territory.W')).toHaveCount(5)
+  await fits(page)
+  await button(page, '15').click()
+  await expect(page.locator('.copy p')).toContainText('middle column')
+  await button(page, '5').click()
+  await expect(page.locator('.copy p')).toContainText('five black squares')
+  expect((await saved(page)).solved).toEqual([26])
+  await button(page, '10').click()
+  await expect(page.locator('.copy p')).toContainText('10 points')
+  expect(await saved(page)).toMatchObject({ solved: [26, 30], review: [30] })
+  await button(page, 'See before').click()
+  await expect(page.locator('.territory')).toHaveCount(0)
+  await button(page, 'See after').click()
+  await expect(page.locator('.territory')).toHaveCount(10)
+  await fits(page)
 })
 
 test('two-player practice supports undo, captures, area, and two passes', async ({ page }) => {
@@ -275,6 +494,8 @@ test('board, prompt and main controls fit phone, tablet and desktop layouts', as
     [360, 740],
     [390, 844],
     [414, 896],
+    [700, 700],
+    [750, 768],
     [768, 1024],
     [568, 320],
     [812, 375],

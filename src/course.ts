@@ -3,6 +3,7 @@ import { area, chain, coord, errors, index, neighbors, play, setup, type Positio
 type Goal =
   | { kind: 'capture'; count: number }
   | { kind: 'surround'; target: string }
+  | { kind: 'inspect'; points: string[] }
   | { kind: 'save'; target: string; min: number }
   | { kind: 'connect'; a: string; b: string }
   | { kind: 'atari'; targets: string[]; leave?: string }
@@ -17,6 +18,11 @@ export type Step = {
   reply?: string | Record<string, string>
   guide?: boolean
   demo?: string
+  before?: string
+  recall?: string
+  show?: { stones?: string; liberties?: string }
+  after?: string
+  check?: 'eyes' | 'area'
   explain?: string
   revealArea?: boolean
 }
@@ -29,7 +35,7 @@ export type Puzzle = {
   lastWhite?: string
   review?: Puzzle
 }
-export type Lesson = { name: string; puzzles: Puzzle[] }
+export type Lesson = { name: string; opening?: Step; puzzles: Puzzle[] }
 const capture = (count = 1): Goal => ({ kind: 'capture', count })
 const save = (target: string, min = 2): Goal => ({ kind: 'save', target, min })
 const connect = (a: string, b: string): Goal => ({ kind: 'connect', a, b })
@@ -38,6 +44,7 @@ const atari = (target: string, leave?: string): Goal => ({
   targets: target.split(' '),
   leave,
 })
+const inspect = (points: string): Goal => ({ kind: 'inspect', points: points.split(' ') })
 const place = (...points: string[]): Goal => ({ kind: 'play', points })
 const step = (
   title: string,
@@ -177,38 +184,64 @@ export const lessons: Lesson[] = [
   },
   {
     name: 'Connected stones',
+    opening: step(
+      'Find a group',
+      'Same-color stones touching along a line form a group. Tap either stone in the white pair.',
+      'Look for two white stones side by side. The single stone near the top is separate.',
+      inspect('D4 E4'),
+      {
+        explain: 'Look for two white stones next to each other on the same line. Tap either one.',
+        demo: 'These two white stones touch directly. Even if one has no open sides of its own, the pair shares its liberties.',
+        show: { stones: 'D4 E4' },
+      },
+    ),
     puzzles: [
       puzzle(
         'C4 D3 D5 E5 F4',
         'D4 E4 B6',
-        'Connected stones share all their liberties. When the last one goes, the whole group comes off.',
+        'Both stones came off together. A group survives as long as any stone in it has a liberty.',
         step(
           'Capture a pair',
-          'Stones of the same color touching along a line form a group. Capture the white pair.',
-          'Look around the outside of both stones. There’s a gap below the one on the right.',
+          'The pair shares one liberty. Even the stone on the left depends on the red dot under its neighbor. Fill it.',
+          'The pair has just one gap. Look below the white stone on the right.',
           capture(2),
+          {
+            before:
+              'The left stone has no empty neighbor of its own. The open point under its partner keeps both stones on the board.',
+            show: { stones: 'D4 E4', liberties: 'D4' },
+            recall: 'Find the white pair and capture both stones in one move.',
+          },
         ),
       ),
       puzzle(
         'B5 C6 C4 E4',
         'C5 D4',
-        'The stones touched only on a diagonal, so taking one left the other on the board.',
+        'The same empty point touched both stones. Filling it took only the higher one. The lower stone still had a liberty.',
         step(
           'Diagonal neighbors',
-          'A diagonal touch doesn’t connect stones. Capture the upper white stone.',
-          'You don’t have to surround both stones. Close the gap beside the higher one.',
+          'Diagonal stones don’t form a group. Count each stone’s liberties separately and capture the higher one.',
+          'Trace just the four sides of the higher stone. Which side is still open?',
           capture(),
+          {
+            before:
+              'There’s no chain of white stones joining these two. Only the higher stone is down to one liberty.',
+          },
         ),
       ),
       puzzle(
         'C4 E4',
         'C3 D5 E3',
-        'Now the stones form one chain. White has to surround the entire chain to capture any part of it.',
+        'The three stones now share the five liberties shown in red. White would have to close all five to capture them.',
         step(
           'Build a bridge',
-          'Join the two black stones into one connected group with a single move.',
-          'Play on the crossing that touches both black stones along a line.',
+          'Connect your two black stones. Place a stone that touches both along a line to make one group.',
+          'Play where the new stone touches both black stones along a line.',
           connect('C4', 'E4'),
+          {
+            before:
+              'An empty crossing separates the two black stones. They can each be captured separately.',
+            after: 'C4',
+          },
         ),
       ),
       puzzle(
@@ -217,9 +250,13 @@ export const lessons: Lesson[] = [
         'The edge did some of the work. Both white stones came off together.',
         step(
           'A pair on the edge',
-          'Find the group along the left edge. Take both stones at once.',
-          'Look for the gap between the pair and the bottom of the board.',
+          'The edge blocks one side of the white pair. Capture both stones with one move.',
+          'Check the border below the pair. The upper stone is already in the corner.',
           capture(2),
+          {
+            before:
+              'White’s whole pair depends on the single gap below it. The board ends on the other two sides.',
+          },
         ),
       ),
       puzzle(
@@ -228,58 +265,93 @@ export const lessons: Lesson[] = [
         'Even a bent chain shares liberties. You surrounded all three stones with one last move.',
         step(
           'Around the bend',
-          'Groups can turn corners. Capture three connected white stones.',
+          'A group can turn a corner. Follow the connected white stones and take all three at once.',
           'Trace the outline of the white L. Look to the right of the highest stone.',
           capture(3),
+          {
+            before:
+              'The three stones bend around a corner but still share just one liberty. The other white stone is separate.',
+          },
         ),
       ),
     ],
   },
   {
     name: 'Atari and escape',
+    opening: step(
+      'One move earlier',
+      'A group with two liberties is one move away from danger. Tap the white stone with exactly two liberties.',
+      'Count the empty neighbors of each white stone. Which one already has two sides blocked?',
+      inspect('D4'),
+      {
+        explain:
+          'Tap a white stone to inspect it. The one near the bottom left still has four liberties.',
+        demo: 'The center stone has two liberties. Fill one and you’ll threaten a capture on your next turn.',
+      },
+    ),
     puzzles: [
       puzzle(
         'C4 D5',
         'D4 B2',
-        'White is in atari. With only one liberty left, the stone could be captured on your next move.',
+        'The red dot is White’s last liberty. White can still escape, but if White ignores the threat, you can capture there.',
         step(
           'Give atari',
-          'A group with one liberty is in atari. Take away either of the center stone’s two liberties.',
-          'Play directly below or to the right of the center stone.',
+          'With just one liberty left, a stone is in atari. Fill either red dot to put the center stone in atari.',
+          'Play below or to the right of the center stone. Leave the other point empty.',
           atari('D4'),
+          {
+            before:
+              'White has two liberties. You can close either one, but you can’t capture the stone in a single move.',
+            show: { liberties: 'D4' },
+            recall: 'Put the center white stone in atari. Leave it exactly one liberty.',
+          },
         ),
       ),
       puzzle(
         'D4',
         'C4 D5 D3',
-        'Extending gave the group three liberties. Now it takes more than one move to capture it.',
+        'The new stone brought three open sides into the group. Count the three red dots. Black is out of atari.',
         step(
           'Save your stone',
-          'This time Black is in atari. Extend your stone so it has at least two liberties.',
-          'Extend to the one open crossing next to Black. Count the new exits.',
+          'Now Black is in atari. Extend by adding a stone on your last liberty. Aim for at least two liberties after the move.',
+          'Look to the right of Black. Check which new empty points your stone would touch.',
           save('D4'),
+          {
+            before:
+              'Black has just one liberty. White could take it next turn unless Black gains more space.',
+          },
         ),
       ),
       puzzle(
         'C3 C4 E4 E5',
         'B3 C2 D3 B4 C5 F4',
-        'Linking to a stronger group gave the pair room to breathe.',
+        'The two pairs now form one group with four liberties. Connecting gave the trapped stones room to survive.',
         step(
           'Rescue the pair',
-          'The black pair on the left is in atari. Join it to your other pair.',
-          'There’s one empty crossing between the two groups.',
+          'The black pair on the left has one liberty. Use it to connect to the safer pair and share its liberties.',
+          'Look for the single empty crossing between the pairs.',
           connect('C4', 'E4'),
+          {
+            before:
+              'The left pair has one way out. The other pair has five liberties, including the gap between them.',
+            after: 'C4',
+          },
         ),
       ),
       puzzle(
         'D4 E5 E3',
         'C4 D5 E4',
-        'Capturing the attacker freed your stone. Always look for a counterattack before running.',
+        'Capturing the stone on the right opened a second liberty for Black. You escaped without extending.',
         step(
           'Capture to escape',
-          'The middle black stone is in danger. Capture a white stone to open an exit.',
-          'Find an adjacent white stone with a single liberty.',
+          'Running is one defense. Another is to take an attacker. Capture a white stone to free the black stone in the center.',
+          'Both the center stone and the white stone to its right are in atari. Which move takes White first?',
           capture(),
+          {
+            before:
+              'Black’s only liberty is below the center stone. Removing a white neighbor would open another one.',
+            after: 'D4',
+          },
         ),
       ),
       puzzle(
@@ -288,55 +360,88 @@ export const lessons: Lesson[] = [
         'You gave atari toward a blocked edge. Even after extending, the pair still had just one liberty.',
         step(
           'Force a reply',
-          'Give atari from the right. Push White down the edge.',
-          'Play to the right of White to leave just the lower exit.',
+          'An atari can steer a reply. Leave White only the exit down the edge, toward your two black stones.',
+          'Block the right side. If you block the lower exit instead, White can run into the open.',
           atari('A4', 'A3'),
-          { reply: 'A3' },
+          {
+            reply: 'A3',
+            before:
+              'White can run right or down. The black stones below will block the pair if White runs down.',
+            demo: 'The right exit is closed. White must extend down the edge to keep this stone on the board for another turn.',
+          },
         ),
         step(
           'Finish the catch',
-          'White ran down the edge. Capture both stones before they escape.',
+          'White extended, but your stones block the way out. What move takes the pair now?',
           'Follow the edge down one more crossing.',
           capture(2),
+          {
+            before:
+              'Even after extending, White still has one liberty. Black blocks every turn away from the edge.',
+          },
         ),
       ),
     ],
   },
   {
     name: 'Legal moves and ko',
+    opening: step(
+      'Can Black fit?',
+      'Can Black play between four white stones? First, tap any white stone to see its liberties.',
+      'Choose any of the four white stones around the empty crossing.',
+      inspect('B3 C2 D3 C4'),
+      {
+        explain: 'First inspect a white stone. Could Black take it by playing between the four stones?',
+        demo: 'Each white stone has other liberties. Filling the space between them would leave all four on the board.',
+      },
+    ),
     puzzles: [
       puzzle(
         'F5 E5',
         'B3 C2 D3 C4',
-        'Black would have no liberties and would capture nothing. That move is called self-capture.',
+        'White keeps the liberties marked in red. Black would take nothing and have no liberties. That’s illegal self-capture.',
         step(
           'No way out',
-          'Find the empty point where Black can’t legally play. Tap it to inspect the rule.',
-          'Look inside the four white stones. A new black stone there would have no air.',
+          'Black needs a liberty after captures. Red dots show that white stone’s liberties. Tap the point Black can’t play.',
+          'Find the point touching all four white stones. None of those stones would be captured there.',
           { kind: 'suicide' },
+          {
+            before:
+              'The four stones have liberties outside the surround. A stone between them would have no liberty of its own.',
+            recall: 'Find where Black would have no liberty after captures. Select that illegal move.',
+          },
         ),
       ),
       puzzle(
         'A3 B2 C1',
         'A2 B1',
-        'Captures happen first. Both white stones disappear, leaving the corner stone two liberties.',
+        'Both white stones came off first. Their empty points became Black’s two liberties, so the corner move was legal.',
         step(
           'A legal surprise',
-          'The bottom-left corner looks sealed. Play there and capture two separate white stones.',
-          'Both white stones depend on the same empty corner. Taking them opens space.',
+          'Captures happen first. Find a move that looks like self-capture but actually takes two white stones.',
+          'Both white stones have the same last liberty. Check the bottom-left corner.',
           capture(2),
+          {
+            before:
+              'The two white stones are separate, but both depend on the same corner. Filling it will remove both stones.',
+            after: 'A1',
+          },
         ),
       ),
       {
         ...puzzle(
           'B4 C5 D4 C3',
           'C2 B3 D3',
-          'This is ko. Taking back immediately would recreate the previous position, so Black must play elsewhere first.',
+          'Taking back here would repeat the previous board. Ko forbids that move for now. Change the position elsewhere first.',
           step(
             'The ko rule',
-            'White just took a stone. Tap the empty crossing where Black would repeat the previous board.',
-            'The last move has a small ring. Find the single liberty of that white stone.',
+            'Ko forbids immediately repeating the board. Where could Black take White’s new stone right back? Tap that point.',
+            'The small ring marks White’s last move. Where was the black stone that White took?',
             { kind: 'ko' },
+            {
+              before:
+                'This was the board before White captured. An immediate recapture would put every stone right back here.',
+            },
           ),
         ),
         lastWhite: 'C4',
@@ -345,19 +450,28 @@ export const lessons: Lesson[] = [
         ...puzzle(
           'B4 C5 D4 C3 E6 F5',
           'C2 B3 D3 F6',
-          'White answered your threat. The board changed elsewhere, so taking the ko is legal again.',
+          'You recaptured legally because of the exchange above. Now White can’t take back immediately for the same reason.',
           step(
             'Make a ko threat',
-            'Before taking back, threaten the upper-right stone. Leave it only the liberty above.',
-            'Play directly to the right of the upper-right white stone.',
+            'A ko threat gives White a reason to reply elsewhere. Put the upper-right stone in atari, leaving only the exit above.',
+            'Close the right exit of the upper-right stone. If White ignores this threat, you can take it.',
             atari('F6', 'F7'),
-            { reply: 'F7' },
+            {
+              reply: 'F7',
+              before:
+                'Taking back immediately would repeat the board. The upper-right white stone has two liberties.',
+              demo: 'White risks losing the upper-right stone. Answering this threat would change the board and let Black take back.',
+            },
           ),
           step(
             'Take it back',
-            'White answered. The board has changed, so you can now retake the ko.',
-            'Capture the middle white stone that took your stone earlier.',
+            'White chose to save the threatened stone. The board is different now. Take back the stone that started the ko.',
+            'Look at the lower fight. Play where your captured stone used to be.',
             capture(),
+            {
+              before:
+                'Both sides added a stone near the top right. Taking back below can no longer recreate the original position.',
+            },
           ),
         ),
         lastWhite: 'C4',
@@ -366,16 +480,34 @@ export const lessons: Lesson[] = [
   },
   {
     name: 'Choosing your move',
+    opening: step(
+      'Look both ways',
+      'Two white groups are in atari. Tap either empty point where you could capture. We’ll compare the choices.',
+      'Look at the left edge and above the white pair. Find a last liberty.',
+      inspect('A3 F6'),
+      {
+        explain:
+          'Look for a last liberty. The single stone and the pair each have one. Tap either liberty.',
+        demo: 'The left move takes one stone. The right move takes both stones of the pair. You can only play once.',
+        show: { liberties: 'B3 E5' },
+      },
+    ),
     puzzles: [
       puzzle(
         'B4 C3 B2 D5 E4 F4 G5 E6',
         'B3 E5 F5',
-        'In this position you could take one stone or two. Checking the whole board helped you find the larger capture.',
+        'You took two instead of one. Count what each move gains, then check what your opponent might take in return.',
         step(
           'The bigger catch',
-          'Two captures are possible. Choose the one that removes more stones right now.',
-          'The white pair on the right shares just one liberty.',
+          'Each red dot captures a different group. If your aim is to take more stones this turn, which dot should you fill?',
+          'Count the stones depending on each dot. Look at the pair on the right.',
           capture(2),
+          {
+            before:
+              'The liberty on the left is worth one stone. The one above the pair is worth two if you capture now.',
+            show: { liberties: 'B3 E5' },
+            recall: 'Two captures are possible. Take as many stones as you can in one move.',
+          },
         ),
       ),
       puzzle(
@@ -384,16 +516,22 @@ export const lessons: Lesson[] = [
         'Both groups were in atari at once. White saved one, leaving you the other.',
         step(
           'Double atari',
-          'Put both white stones in atari with one move. White can save only one.',
-          'Find the liberty that both stones share.',
+          'One move can threaten two groups. Give both white stones atari at once. White gets just one reply.',
+          'Both white stones have two liberties. Look for the empty point they share.',
           atari('C4 E4'),
-          { reply: 'C5' },
+          {
+            reply: 'C5',
+            before:
+              'Each white stone has two liberties. One empty crossing belongs to both sets of liberties.',
+            demo: 'Both stones now have one liberty. This is double atari. If White extends one, you can take the other.',
+          },
         ),
         step(
           'Take the other',
-          'White escaped on the left. Finish the capture on the right.',
-          'Look just below the lone white stone.',
+          'White saved the left stone. Use your second threat to make a capture on the right.',
+          'Look just below the remaining single white stone.',
           capture(),
+          { before: 'The left group escaped. The stone on the right still has only one liberty.' },
         ),
       ),
       puzzle(
@@ -402,64 +540,111 @@ export const lessons: Lesson[] = [
         'Extending gave your pair three liberties. Taking one stone on the right would let White take your pair.',
         step(
           'Save or take?',
-          'You can take a stone or save two. Give the black pair on the left three liberties.',
-          'Extend below the black pair. Count all the exits after you play.',
+          'You can take one stone, but White could then take two. Save the black pair on the left by giving it three liberties.',
+          'Extend below the pair. Count all the exits after your move.',
           save('B4', 3),
+          {
+            before:
+              'Both the black pair and the lone white stone on the right are in atari. Saving the pair protects two stones.',
+          },
         ),
       ),
       puzzle(
         'A3 B3 C3 D2 D1',
         'A2 B2 C2 C1',
-        'That’s a snapback. You offered one stone and immediately recaptured a larger group, so this wasn’t ko.',
+        'That’s a snapback. You gave up one stone for five. This capture changes the board, so ko doesn’t prevent it.',
         step(
           'Set a snapback',
-          'Offer one stone inside White’s group. Watch what happens when White takes it.',
-          'Either open point in the bottom-left corner works. Leave White just one liberty.',
+          'A snapback trades one stone for a larger group. Offer a black stone on either open point inside the corner group.',
+          'The white group has two liberties near the bottom left. Play on either to tempt White to capture.',
           place('A1', 'B1'),
-          { reply: { A1: 'B1', B1: 'A1' } },
+          {
+            reply: { A1: 'B1', B1: 'A1' },
+            before:
+              'White has two liberties. Playing inside will leave both White’s group and your new stone with one liberty.',
+            after: 'A2',
+            demo: 'If White takes your stone, the spot it leaves will be White’s last liberty. That sets up a bigger capture.',
+          },
         ),
         step(
           'Snap back',
-          'White took your stone. Capture the five-stone group in return.',
-          'The point you just lost is now White’s only liberty.',
+          'White took the stone you offered. Use the opening it left to capture all five white stones.',
+          'The crossing where your stone just disappeared is White’s only liberty.',
           capture(5),
+          {
+            before:
+              'White used one liberty to capture your stone. The point where it stood is the group’s only liberty now.',
+          },
         ),
       ),
     ],
   },
   {
     name: 'The ladder',
+    opening: step(
+      'Predict the reply',
+      'A ladder is a chase made of repeated ataris. First predict White’s escape. Tap the liberty to White’s right.',
+      'The two dots are White’s liberties. Choose where you want White to run, before placing Black.',
+      inspect('F5'),
+      {
+        explain:
+          'First choose White’s path. The point above would send White up. Which dot leads right?',
+        demo: 'The right exit leads toward the edge. To make White run there, Black will close the other exit.',
+        show: { liberties: 'E5' },
+      },
+    ),
     puzzles: [
       puzzle(
         'D5 E4 F4',
         'E5',
-        'From below, your supporting stone blocked an escape. White ran into the edge.',
+        'Each atari forced another turn. The chase traced a staircase to the edge. That pattern is called a ladder.',
         step(
           'Read ahead',
-          'Start a chase. Put White in atari so the only escape is to the right.',
-          'Block the point above White. That forces it toward the right edge.',
+          'Steer White toward the right edge. Give atari by blocking the other liberty, leaving the right exit open.',
+          'Cover the upper liberty. White will have to run right to escape.',
           atari('E5', 'F5'),
-          { reply: 'F5' },
+          {
+            reply: 'F5',
+            before:
+              'White has two exits. Black’s stones below the right exit will stop White from turning downward.',
+            demo: 'The stone above closes one exit. The group has to run right or Black can take it next turn.',
+            show: { liberties: 'E5' },
+          },
         ),
         step(
           'Turn the corner',
-          'Keep White in atari. Force the chain to run upward.',
-          'Block the right side of the new stone.',
+          'White ran right. Your stones below stopped it gaining a third liberty. Which move forces White upward?',
+          'Block the right side of the new white stone.',
           atari('E5', 'F6'),
-          { reply: 'F6' },
+          {
+            reply: 'F6',
+            before: 'The pair has two exits again. Closing the right one leaves only the point above.',
+            demo: 'White has one liberty above the new stone. If White extends, check for two exits again.',
+            show: { liberties: 'E5' },
+          },
         ),
         step(
           'Toward the edge',
-          'Turn again. Force the white stones to run right, onto the edge.',
+          'White turned up. Repeat the pattern. Close one liberty so White has to run right onto the edge.',
           'Play above the last white stone.',
           atari('E5', 'G6'),
-          { reply: 'G6' },
+          {
+            reply: 'G6',
+            before: 'The chain’s two exits are above and to the right. The edge is one step away.',
+            demo: 'There’s one way out, onto the right edge. There White will run out of room to turn.',
+            show: { liberties: 'E5' },
+          },
         ),
         step(
           'End the ladder',
-          'White has run out of room. Capture all four stones.',
+          'The edge stopped White gaining a second liberty. Finish the ladder by taking all four stones.',
           'The top-right corner is their only liberty.',
           capture(4),
+          {
+            before:
+              'White reached the right edge with just one liberty. There is no room for the next turn.',
+            show: { liberties: 'E5' },
+          },
         ),
       ),
       puzzle(
@@ -468,87 +653,142 @@ export const lessons: Lesson[] = [
         'The same staircase works upside down. Each turn closed one of two liberties.',
         step(
           'A mirror chase',
-          'Try the ladder again. Start by forcing White to the right.',
-          'Take the lower liberty first.',
+          'Try the ladder without the dots. Steer White to the right, this time along the lower half of the board.',
+          'Block the lower liberty first.',
           atari('E3', 'F3'),
-          { reply: 'F3' },
+          {
+            reply: 'F3',
+            before:
+              'This time your supporting stones sit above White. You want the chase to run below them.',
+            demo: 'The lower exit is closed. White must run right to save the threatened stone.',
+          },
         ),
         step(
           'Stay close',
-          'Give atari so White must turn downward.',
-          'Play on the right edge, beside the last stone.',
+          'White ran right. Keep the chain in atari and force it to turn downward.',
+          'Play on the right edge, beside the newest white stone.',
           atari('E3', 'F2'),
-          { reply: 'F2' },
+          {
+            reply: 'F2',
+            before: 'The black stones above the pair prevent White from turning upward.',
+            demo: 'Blocking the right exit leaves only the point below. Watch White turn down.',
+          },
         ),
         step(
           'One more turn',
-          'Send White right toward the edge once more.',
+          'The chain grew again. Send White toward the right edge one more time.',
           'Close the lower exit.',
           atari('E3', 'G2'),
-          { reply: 'G2' },
+          {
+            reply: 'G2',
+            before: 'White has two liberties but only one leads to the right edge.',
+            demo: 'White can only extend onto the right edge. That will leave one last liberty.',
+          },
         ),
         step(
           'Collect the chain',
-          'Capture the chain in the corner.',
+          'White reached the edge. Capture the chain in the corner.',
           'Check the corner below the last stone.',
           capture(4),
+          { before: 'The four white stones share one liberty. The edge cuts off their other escape.' },
         ),
       ),
       puzzle(
         'E5 F5 F7',
         'D5 E4 F4 E6 G5',
-        'A friendly stone in the path of a chase is a ladder breaker. Joining it gave your chain three liberties.',
+        'You reached a ladder breaker. With three liberties now, White can’t put the group back in atari in one move.',
         step(
           'Break the ladder',
-          'Now White is chasing you. Escape atari by connecting to the waiting stone on the top edge.',
-          'Extend upward into the gap to make a connection.',
+          'Another black stone can break the chase. Connect the trapped pair to the stone on the top edge.',
+          'Extend upward into the gap to join the waiting stone.',
           connect('F5', 'F7'),
+          {
+            before:
+              'The pair has just one liberty. The waiting stone on the edge has two more that the pair can share.',
+            after: 'F5',
+          },
         ),
       ),
     ],
   },
   {
     name: 'Two eyes',
+    opening: step(
+      'Inside the group',
+      'An empty space enclosed by a group is called an eye. Black has no liberties outside its wall. Tap inside the eye.',
+      'The bottom edge helps Black enclose three empty crossings. Choose any of them.',
+      inspect('A1 B1 C1'),
+      {
+        explain:
+          'Look inside the black wall. The three empty crossings along the bottom form one open space.',
+        demo: 'All three points touch along a line. Together they form one space that White could invade.',
+        show: { stones: 'A2 B2 C2 D2 D1' },
+      },
+    ),
     puzzles: [
       puzzle(
         'A2 B2 C2 D2 D1',
         'A3 B3 C3 D3 E2 E1',
-        'Two separate one-point eyes keep this chain alive. White can’t fill either without self-capture.',
+        'White would have no liberties there. Black still has the other eye, so White can’t capture. That’s self-capture.',
         step(
           'Make two eyes',
-          'An eye is a space inside a group. Divide Black’s three empty points into two separate eyes.',
+          'One big space can be invaded. Divide the three marked points into two separate one-point eyes with a single move.',
           'Play in the middle of the three empty bottom points.',
           place('B1'),
-          { explain: 'Playing at an end leaves one connected space. Split it down the middle.' },
+          {
+            explain: 'The two ends of the space must each stay empty. Put a stone between them.',
+            before:
+              'These three liberties touch. White could play in this open space. A stone in the middle would split it.',
+            demo: 'Black now has two separate eyes. If White tried to fill one, the other would still keep Black alive.',
+            show: { liberties: 'A2' },
+            after: 'A2',
+            check: 'eyes',
+            recall: 'Split the bottom space into two separate eyes to keep Black alive.',
+          },
         ),
       ),
       puzzle(
         'F7 F6 F5 F4 G4',
         'E7 E6 E5 E4 F3 G3',
-        'The edge can form part of each eye. The black chain can’t be captured.',
+        'The two red dots are separate eyes. The edge closes one side of each, just as the bottom edge did before.',
         step(
           'Turn the shape',
-          'Make two eyes for Black in the upper-right corner.',
+          'The edge can form part of an eye. Keep the black group alive by making two separate eyes in the upper right.',
           'Use the middle crossing of the vertical space along the edge.',
           place('G6'),
+          {
+            before:
+              'There is just one connected space along the right edge. The middle point separates the two ends.',
+            after: 'F5',
+          },
         ),
       ),
       puzzle(
         'A3 B3 C3 D3 E2 E1',
         'A2 B2 C2 D2 D1',
-        'The vital point for making eyes is often the point that prevents them. Neither reply could save White.',
+        'You took the point White needed for two eyes. After White’s reply you could fill the last liberty and take the group.',
         step(
           'Deny two eyes',
-          'Now White has the same shape. Play inside to stop White from making two eyes.',
-          'Take the middle point that would split the space.',
+          'Now Black is attacking. Play inside White’s space to stop White making two eyes.',
+          'Find the point White would use to split the space.',
           place('B1'),
-          { reply: 'A1' },
+          {
+            reply: 'A1',
+            before:
+              'The middle crossing would split White’s space into two eyes. It is also the point Black needs.',
+            after: 'A2',
+            demo: 'Black occupies the dividing point. White can take one end, but can no longer form two separate eyes.',
+          },
         ),
         step(
           'One eye left',
-          'White can no longer make two eyes. Finish the capture by taking the last liberty.',
-          'Both groups now need the same point.',
+          'White filled one end. Both groups now depend on the same empty point. Capture White before your stone is taken.',
+          'The last liberty is beside the black stone you just placed.',
           capture(6),
+          {
+            before:
+              'The white group has just one liberty left. Playing there also saves Black’s stone inside.',
+          },
         ),
       ),
       puzzle(
@@ -557,27 +797,50 @@ export const lessons: Lesson[] = [
         'A single eye wasn’t enough. Playing inside it was legal because it took the whole white group.',
         step(
           'One eye can fall',
-          'White has only one eye and no outside liberties. Capture the group.',
+          'White has only one eye and no outside liberties. Use what you know about self-capture to take the whole group.',
           'Look inside the white group. The corner is the last liberty.',
           capture(3),
+          {
+            before:
+              'White has no second eye. A black stone in the corner will capture first and gain liberties.',
+          },
         ),
       ),
     ],
   },
   {
     name: 'Territory and scoring',
+    opening: step(
+      'Find the wall',
+      'You win by controlling more of the board. Stones can fence off space with an edge. Tap a stone in Black’s wall.',
+      'Black has a vertical line of five stones. Select any one of them.',
+      inspect('B1 B2 B3 B4 B5'),
+      {
+        explain:
+          'Find the solid line of black stones. Choose a stone in the wall before counting the space behind it.',
+        demo: 'These five black stones run from edge to edge. White can’t reach the left column along empty lines.',
+        show: { stones: 'B1 B2 B3 B4 B5' },
+      },
+    ),
     puzzles: [
       {
         ...puzzle(
           'B1 B2 B3 B4 B5',
           'D1 D2 D3 D4 D5',
-          'The five empty points left of the black wall are Black’s territory. Add five black stones for 10 points of area.',
+          'Five stones plus five points of territory give Black 10 points of area. The middle column belongs to neither side.',
           step(
             'Find your territory',
-            'Go is about controlling space. Tap any empty point enclosed by Black and the board edge.',
-            'Look along the left edge, behind the black wall.',
+            'At the end, an empty region touching only one color is its territory. Tap a point in Black’s territory.',
+            'Follow the empty column between the black wall and the left edge.',
             { kind: 'territory' },
-            { revealArea: true },
+            {
+              revealArea: true,
+              before:
+                'The walls separate three empty columns. Only the one on the left touches Black alone.',
+              demo: 'Black squares mark five points of territory. The open middle column touches both players, so neither side owns it.',
+              check: 'area',
+              show: { stones: 'B1 B2 B3 B4 B5' },
+            },
           ),
         ),
         size: 5,
@@ -586,13 +849,17 @@ export const lessons: Lesson[] = [
         ...puzzle(
           'B1 B2 B4 B5',
           'D1 D2 D3 D4 D5',
-          'The solid wall encloses five points of territory. The edge does the rest.',
+          'The left column now touches only Black. You added one stone and enclosed five points of territory.',
           step(
             'Close the gap',
-            'Complete Black’s wall to enclose the whole left column.',
-            'There’s a break in the black wall. Connect the two halves.',
+            'A hole in a wall connects two empty regions. Seal Black’s wall so the entire left column becomes territory.',
+            'Look for a break in the black wall. Connect the two halves.',
             connect('B2', 'B4'),
-            { revealArea: true },
+            {
+              revealArea: true,
+              before:
+                'Through the gap, the space on the left reaches White. The whole open region touches both colors.',
+            },
           ),
         ),
         size: 5,
@@ -601,13 +868,16 @@ export const lessons: Lesson[] = [
         ...puzzle(
           'A2 B2 C2 D2 E2',
           'A4 B4 C4 D4 E4',
-          'That row touches both colors. It’s neutral. Neither side scores these crossings while they’re empty.',
+          'The blank row is neutral. You can still play there or pass (skip your turn). Two passes in a row end the game.',
           step(
             'Neutral ground',
-            'Find an empty crossing that neither side controls. Tap any such point.',
+            'An empty region touching both colors is neutral. It scores for neither player. Select a neutral point.',
             'Look at the row between the two walls.',
             { kind: 'neutral' },
-            { revealArea: true },
+            {
+              revealArea: true,
+              before: 'The outer rows each touch only one color. The middle row touches both.',
+            },
           ),
         ),
         size: 5,
@@ -616,13 +886,17 @@ export const lessons: Lesson[] = [
         ...puzzle(
           'B1 B2 B3 B4 B5 C1 C2',
           'D1 D2 D3 D4 D5 C4 C5',
-          'Black has 8 stones plus 5 enclosed points. White has 7 plus 5, with a ½-point bonus for going second. Black wins 13 to 12½!',
+          'If both pass, count stones and territory. Black has 8 + 5. White has 7 + 5 and a ½-point bonus. Black wins 13 to 12½!',
           step(
             'Win by half a point',
-            'Each stone and enclosed point counts as one. Take the last neutral point to win.',
-            'Playing in your area just replaces a point. Play between the two colors.',
+            'Each side has 12 points of area. White gets ½ extra for going second. Play on the last neutral point to win.',
+            'Playing inside your territory just replaces a point. Look between the two colors.',
             place('C3'),
-            { revealArea: true },
+            {
+              revealArea: true,
+              before:
+                'Black and White each have seven stones and five enclosed points. White’s half-point bonus breaks the tie.',
+            },
           ),
         ),
         size: 5,
@@ -646,7 +920,8 @@ export function initial(puzzle: Puzzle) {
   if (!move.ok) throw Error('Illegal setup')
   return move.pos
 }
-export const isQuiz = ({ goal }: Step) => ['ko', 'suicide', 'territory', 'neutral'].includes(goal.kind)
+export const isQuiz = ({ goal }: Step) =>
+  ['inspect', 'ko', 'suicide', 'territory', 'neutral'].includes(goal.kind)
 export type Attempt = {
   ok: boolean
   pos: Position
@@ -667,6 +942,10 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
     pos: move.ok && !isQuiz(s) ? move.pos : p,
     captured: move.ok && !isQuiz(s) ? move.captured : [],
   })
+  if (goal.kind === 'inspect') {
+    const found = goal.points.includes(coord(p, at))
+    return feedback(found, found ? '' : (s.explain ?? s.hint), [], !found)
+  }
   if (!move.ok && move.error === 'occupied') {
     if (goal.kind === 'surround') {
       const note =
@@ -675,7 +954,14 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
           : 'You capture a stone by surrounding it. Play beside the center stone on a red dot.'
       return feedback(false, note, [], true)
     }
-    return feedback(false, errors.occupied, [], true)
+    return feedback(
+      false,
+      isQuiz(s)
+        ? 'There’s a stone here. Choose an empty crossing to answer the question.'
+        : errors.occupied,
+      [],
+      true,
+    )
   }
   if (goal.kind === 'suicide' || goal.kind === 'ko') {
     return feedback(
@@ -793,7 +1079,9 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
 }
 
 export function answers(p: Position, s: Step) {
-  return [...p.cells].flatMap((v, i) => (v === '.' && attempt(p, s, i).ok ? [i] : []))
+  return [...p.cells].flatMap((v, i) =>
+    (v === '.' || s.goal.kind === 'inspect') && attempt(p, s, i).ok ? [i] : [],
+  )
 }
 
 // If the learner jumped ahead, fill holes in this lesson before moving on.

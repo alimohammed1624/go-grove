@@ -9,6 +9,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react'
+import { focusBoard } from './Board.tsx'
 import { Dialog } from './common.tsx'
 import { Learn } from './Learn.tsx'
 import { Practice, Setup, type Game } from './Practice.tsx'
@@ -28,8 +29,7 @@ export default function App() {
   const [abandon, confirm] = useState<'learn' | 'review'>()
   useEffect(() => {
     if (!version) return
-    const active = document.querySelector<HTMLButtonElement>('.crossing[tabindex="0"]')
-    active?.focus({ preventScroll: true })
+    focusBoard()
     window.scrollTo(0, 0)
   }, [version])
   const close = () => {
