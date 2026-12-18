@@ -264,7 +264,8 @@ test('capture feedback distinguishes giving atari from capturing', () => {
     const m = attempt(pos, course[id].steps.at(-1)!, index(pos, point))
     assert.ok(!m.ok)
     assert.match(m.note, /atari/)
-    assert.equal(m.marks.length, 1)
+    assert.deepEqual(m.marks, [])
+    assert.equal(m.focus?.length, 1)
     assert.equal(m.captured.length, 0)
   }
 })
@@ -324,6 +325,15 @@ course.forEach((puzzle, id) => {
         }
       }
       const accepted = answers(p, s)
+      if (s.goal.kind === 'capture') {
+        const targets = accepted.flatMap((i) => attempt(p, s, i).captured)
+        for (const [i, v] of [...p.cells].entries()) {
+          if (v !== '.' || accepted.includes(i)) continue
+          const m = attempt(p, s, i)
+          assert.deepEqual(m.marks, [], 'capture misses must leave the answer unmarked')
+          if (m.focus) assert.deepEqual(m.focus, targets, 'only outline the intended capture')
+        }
+      }
       const fixture = expected[id]
         .split(' ')
         [t].split(',')

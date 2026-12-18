@@ -3,7 +3,7 @@ import { area, chain, coord, errors, index, neighbors, play, setup, type Positio
 type Goal =
   | { kind: 'capture'; count: number }
   | { kind: 'surround'; target: string }
-  | { kind: 'inspect'; points: string[] }
+  | { kind: 'inspect'; points: string[]; countLiberties?: boolean }
   | { kind: 'save'; target: string; min: number }
   | { kind: 'connect'; a: string; b: string }
   | { kind: 'atari'; targets: string[]; leave?: string }
@@ -223,6 +223,7 @@ export const lessons: Lesson[] = [
           'Trace just the four sides of the higher stone. Which side is still open?',
           capture(),
           {
+            explain: 'The higher stone is the one to capture this turn.',
             before:
               'There’s no chain of white stones joining these two. Only the higher stone is down to one liberty.',
           },
@@ -282,10 +283,9 @@ export const lessons: Lesson[] = [
       'One move earlier',
       'A group with two liberties is one move away from danger. Tap the white stone with exactly two liberties.',
       'Count the empty neighbors of each white stone. Which one already has two sides blocked?',
-      inspect('D4'),
+      { kind: 'inspect', points: ['D4'], countLiberties: true },
       {
-        explain:
-          'Tap a white stone to inspect it. The one near the bottom left still has four liberties.',
+        explain: 'Tap a white stone to count its open sides. Look for one with exactly two liberties.',
         demo: 'The center stone has two liberties. Fill one and you’ll threaten a capture on your next turn.',
       },
     ),
@@ -348,6 +348,7 @@ export const lessons: Lesson[] = [
           'Both the center stone and the white stone to its right are in atari. Which move takes White first?',
           capture(),
           {
+            explain: 'The outlined attacker can be captured to free Black.',
             before:
               'Black’s only liberty is below the center stone. Removing a white neighbor would open another one.',
             after: 'D4',
@@ -469,6 +470,7 @@ export const lessons: Lesson[] = [
             'Look at the lower fight. Play where your captured stone used to be.',
             capture(),
             {
+              explain: 'Can you take the outlined ko stone back now?',
               before:
                 'Both sides added a stone near the top right. Taking back below can no longer recreate the original position.',
             },
@@ -482,7 +484,7 @@ export const lessons: Lesson[] = [
     name: 'Choosing your move',
     opening: step(
       'Look both ways',
-      'Two white groups are in atari. Tap either empty point where you could capture. We’ll compare the choices.',
+      'A single white stone and a pair are both in atari. Tap either point where you could capture.',
       'Look at the left edge and above the white pair. Find a last liberty.',
       inspect('A3 F6'),
       {
@@ -724,7 +726,7 @@ export const lessons: Lesson[] = [
         explain:
           'Look inside the black wall. The three empty crossings along the bottom form one open space.',
         demo: 'These three empty points form one space. White could play here and still have a liberty.',
-        show: { stones: 'A2 B2 C2 D2 D1' },
+        show: { stones: 'A2 B2 C2 D2 D1', liberties: 'A2' },
       },
     ),
     puzzles: [
@@ -934,6 +936,7 @@ export type Attempt = {
   captured: number[]
   note: string
   marks: number[]
+  focus?: number[]
   illegal?: boolean
 }
 const qty = (n: number) => (n === 1 ? '1 liberty' : n + ' liberties')
@@ -950,6 +953,19 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
   })
   if (goal.kind === 'inspect') {
     const found = goal.points.includes(coord(p, at))
+    if (!found && goal.countLiberties && p.cells[at] === 'W') {
+      const { stones, liberties } = chain(p, at)
+      return {
+        ...feedback(
+          false,
+          'This stone has ' +
+            qty(liberties.length) +
+            '. Count the red dots, then find the stone with just two.',
+          liberties,
+        ),
+        focus: [...stones],
+      }
+    }
     return feedback(found, found ? '' : (s.explain ?? s.hint), [], !found)
   }
   if (!move.ok && move.error === 'occupied') {
@@ -974,7 +990,7 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
       !move.ok && move.error === goal.kind,
       goal.kind === 'ko'
         ? 'That point doesn’t recreate the board. Look beside White’s last move.'
-        : 'Black could play here. Look for a point with no way to breathe.',
+        : 'Black can play there. Find a move that would take nothing and leave Black with no liberties.',
     )
   }
   if (goal.kind === 'territory' || goal.kind === 'neutral') {
@@ -1007,40 +1023,41 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
     }
     case 'capture': {
       if (move.captured.length >= goal.count) return feedback(true)
-      if (move.captured.length)
-        return feedback(
-          false,
-          'That takes ' +
-            move.captured.length +
-            '. Look for a way to capture ' +
-            goal.count +
-            ' at once.',
-        )
+      // A miss can concern a different fight. Outline the intended stones,
+      // never their last liberty. The exact move is available via Show me.
       const nearby = neighbors(after, at).filter((n) => after.cells[n] === 'W')
-      if (nearby.length) {
-        const libs = nearby.map((n) => chain(after, n).liberties).sort((a, b) => a.length - b.length)[0]
+      if (!nearby.length && !move.captured.length) {
         return feedback(
           false,
-          libs.length === 1
-            ? 'That’s atari. White still has one liberty at the red dot. Try a move that captures immediately.'
-            : 'White still has ' + qty(libs.length) + ' here. A capture must close the very last one.',
-          libs,
+          'Your stone doesn’t touch White. A capture must close a side of a white stone along a line.',
         )
       }
-      const target = [...p.cells].findIndex((v, i) => {
-        if (v !== 'W') return false
-        const libs = chain(p, i).liberties
-        if (libs.length !== 1) return false
-        const take = play(p, libs[0], 'B')
-        return take.ok && take.captured.length >= goal.count
-      })
-      return feedback(
-        false,
-        target < 0
-          ? 'Look for a white stone or group with only one open side.'
-          : 'White still has an open side. Play on the red dot to fill the last liberty.',
-        target < 0 ? [] : chain(p, target).liberties,
-      )
+      const focus = captureTargets(p, goal.count)
+      if (move.captured.length) {
+        return {
+          ...feedback(
+            false,
+            'You took ' +
+              move.captured.length +
+              '. The outlined stones are still there. Try to take ' +
+              goal.count +
+              ' at once.',
+          ),
+          focus,
+        }
+      }
+      const left = Math.min(...nearby.map((n) => chain(after, n).liberties.length))
+      const effect =
+        left === 1
+          ? 'That gives atari elsewhere.'
+          : nearby.length > 1
+            ? 'Each nearby stone keeps at least ' + qty(left) + '.'
+            : 'The stone beside your move still has ' + qty(left) + '.'
+      const task =
+        goal.count === 1
+          ? 'Count the open sides of the outlined stone.'
+          : 'Find the last liberty of the outlined stones.'
+      return { ...feedback(false, effect + ' ' + (s.explain ?? task)), focus }
     }
     case 'connect': {
       const connected = group(goal.a).stones.has(index(p, goal.b))
@@ -1061,13 +1078,25 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
     }
     case 'atari': {
       for (const point of goal.targets) {
-        const libs = group(point).liberties
-        if (libs.length !== 1)
-          return feedback(
-            false,
-            'White still has ' + qty(libs.length) + ' here. Atari means exactly one.',
-            libs,
-          )
+        const { stones, liberties: libs } = group(point)
+        if (libs.length !== 1) {
+          const aim =
+            goal.targets.length > 1
+              ? 'For double atari leave each stone just one.'
+              : 'Atari means exactly one.'
+          return {
+            ...feedback(
+              false,
+              (stones.size === 1 ? 'The outlined stone' : 'The outlined group') +
+                ' still has ' +
+                qty(libs.length) +
+                '. ' +
+                aim,
+              libs,
+            ),
+            focus: [...stones],
+          }
+        }
         if (goal.leave && libs[0] !== index(p, goal.leave))
           return feedback(
             false,
@@ -1085,6 +1114,19 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
         s.explain ?? 'That move leaves the goal unfinished. Try another point.',
       )
   }
+}
+
+// Find the complete set a single capture would remove, including separate
+// groups sharing their last liberty and excluding any illegal ko recapture.
+function captureTargets(pos: Position, count: number) {
+  for (const [i, cell] of [...pos.cells].entries()) {
+    if (cell !== 'W') continue
+    const { liberties } = chain(pos, i)
+    if (liberties.length !== 1) continue
+    const take = play(pos, liberties[0], 'B')
+    if (take.ok && take.captured.length >= count) return take.captured
+  }
+  return []
 }
 
 export function answers(p: Position, s: Step) {

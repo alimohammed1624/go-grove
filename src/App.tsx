@@ -117,6 +117,7 @@ export default function App() {
             <Learn
               key={version}
               id={id}
+              resume={version === 0}
               progress={progress}
               select={(n) => select(n, review)}
               solve={solve}

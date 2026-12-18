@@ -15,7 +15,7 @@ Learn the board game Go with Mochi. Start on an empty 5×5 board. Place your fir
 - **Practice** offers 5×5, 7×7 and 9×9 boards against a simple computer opponent or a friend sharing the device.
 - **Progress** keeps track of completed puzzles and practice results. Review skips the warm-ups and opening markings. Solve assisted puzzles again without help to clear them from review.
 
-Go Grove follows the system’s light or dark appearance, even during a game. Progress and settings live in this browser’s local storage. Reloading resumes the course at a puzzle boundary. Practice games last until you leave the game or reload. There are no accounts, tracking scripts or server-side game services.
+Go Grove follows the system’s light or dark appearance, even during a game. Progress and settings live in this browser’s local storage. On reload in the same tab, a session bookmark restores the last completed warm-up or exchange with White. The bookmark stores your choices and whether you used help. Restart or select the puzzle again to play from the start. Practice games last until you leave the game or reload. There are no accounts, tracking scripts or server-side game services.
 
 ### Practice rules
 

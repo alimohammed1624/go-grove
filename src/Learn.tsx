@@ -13,19 +13,10 @@ import {
 } from 'lucide-react'
 import { Board, focusBoard } from './Board.tsx'
 import { Coach, Heading, Status } from './common.tsx'
-import {
-  answers,
-  attempt,
-  course,
-  initial,
-  isQuiz,
-  lessons,
-  nextPuzzle,
-  replyTo,
-  type Attempt,
-} from './course.ts'
+import { answers, attempt, course, isQuiz, lessons, nextPuzzle, type Attempt } from './course.ts'
 import { annotations } from './lessonView.ts'
-import { area, coord, index, play, type Position } from './go.ts'
+import { extendLine, resumeLine, saveTurn, startLine } from './lessonSession.ts'
+import { area, coord, index, play } from './go.ts'
 import { sound, type Progress } from './state.ts'
 
 type Phase = 'intro' | 'ready' | 'hint' | 'demo' | 'retry' | 'reply' | 'check' | 'won'
@@ -38,35 +29,38 @@ interface Props {
   practice: () => void
   overview: () => void
   review: boolean
+  resume: boolean
 }
 type Display = { phase: Phase; result?: Attempt; at?: number }
 const ready: Display = { phase: 'ready' }
 const eyeHint =
   'A move must capture or leave a liberty. Tap a red dot. Would Black still have a liberty in the other eye?'
 
-export function Learn({ id, progress, select, solve, map, practice, overview, review }: Props) {
+export function Learn({ id, progress, select, solve, map, practice, overview, review, resume }: Props) {
   const entry = course[id]
   const puzzle = review && entry.review ? entry.review : entry
   const lesson = lessons[entry.chapter]
   const firstLesson = entry.chapter === 0
-  const [base, setBase] = useState<Position>(() => initial(puzzle))
-  const [turn, setTurn] = useState(0)
-  const [inspected, inspect] = useState<number>()
+  const study = !review && entry.number === 0 ? lesson.opening : undefined
+  const [saved] = useState(() => (resume && !review ? resumeLine(id, puzzle, study) : undefined))
+  const [line, setLine] = useState(() => saved?.line ?? startLine(puzzle))
+  const { base, moves, lastWhite } = line
+  const turn = moves.length
+  const [inspected, inspect] = useState(saved?.inspected)
   const [testedEye, setTestedEye] = useState<number>()
-  const opening = !review && entry.number === 0 && inspected === undefined ? lesson.opening : undefined
+  const opening = inspected === undefined ? study : undefined
   const s = opening ?? puzzle.steps[turn]
-  const [lastWhite, setWhite] = useState(puzzle.lastWhite)
   const [lost, setLost] = useState<number[]>([])
   const start: Display = puzzle.lastWhite ? { phase: 'intro' } : ready
-  const [display, show] = useState<Display>(start)
+  const [display, show] = useState<Display>(turn ? ready : start)
   const { phase, result, at } = display
   const [message, tell] = useState('')
-  const [helped, help] = useState(false)
+  const [helped, help] = useState(saved?.helped ?? false)
   const [spoken, say] = useState('')
   const [before, showBefore] = useState(false)
   const quiz = isQuiz(s)
   const won = phase === 'won'
-  const [alreadySolved, setAlreadySolved] = useState(progress.solved.includes(id))
+  const [alreadySolved] = useState(progress.solved.includes(id))
   const destination = nextPuzzle(id, progress.solved)
   const nextLesson = course[destination].chapter !== entry.chapter
   const finishedLesson = !alreadySolved && nextLesson
@@ -86,6 +80,10 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
     : before
       ? base
       : (result?.pos ?? base)
+  const taken = base.previous
+    ? [...base.previous].flatMap((v, i) => (v === 'B' && base.cells[i] === '.' ? [i] : []))
+    : []
+
   const last = lastWhite ? index(base, lastWhite) : undefined
   const lastMove = preCapture ? undefined : !before && at !== undefined && !quiz ? at : last
   const target = preCapture ? last : (playable || retry) && s.guide ? answers(base, s)[0] : undefined
@@ -99,30 +97,28 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   // Let the learner find the shape first. An opening hint or a missed
   // selection can reveal it. In review, only an explicit hint restores guides.
   const unmarked = playable && !hinting && (review || (!!opening && !message))
-  const marks = retry ? result!.marks : unmarked ? [] : dots
+  const feedback = result && !result.ok ? result : undefined
+  const marks = feedback?.marks ?? (unmarked ? [] : dots)
+  const highlighted = preCapture ? taken : (feedback?.focus ?? (unmarked || retry ? [] : focus))
   // Show how a move changes area. Only reveal a quiz answer after selection.
   const showingArea = s.revealArea && (view === 'result' || (before && !quiz))
   const frozen = !playable && !testEye && !intro
-  const taken = base.previous
-    ? [...base.previous].flatMap((v, i) => (v === 'B' && base.cells[i] === '.' ? [i] : []))
-    : []
+  useEffect(() => {
+    if (review) return
+    const started = helped || inspected !== undefined || moves.length > 0
+    saveTurn(!won && started ? { id, inspected, moves, helped } : undefined)
+  }, [id, review, won, inspected, moves, helped])
 
   function reset() {
     focusBoard()
     showBefore(false)
-    setBase(initial(puzzle))
-    setTurn(0)
+    setLine(startLine(puzzle))
     inspect(undefined)
     setTestedEye(undefined)
     show(start)
     tell('')
-    setWhite(puzzle.lastWhite)
     setLost([])
     say('Puzzle restarted.')
-    if (won) {
-      help(false)
-      setAlreadySolved(true)
-    }
   }
   function finish(move: Attempt, point: number) {
     showBefore(false)
@@ -182,6 +178,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       if (!opening && base.cells[i] === '.') help(true)
       tell(move.note)
       say(point + '.')
+      if (opening && move.focus) show({ phase: 'ready', result: move })
       if (!move.illegal && !quiz) {
         show({ phase: 'retry', result: move, at: i })
         sound(progress.sound)
@@ -235,16 +232,13 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   }
   function advanceWhite() {
     if (!firstLesson) focusBoard()
-    const reply = replyTo(s, base, at!)!
-    const response = play(result!.pos, index(base, reply), 'W')
-    if (!response.ok) throw Error('Invalid reply')
-    setBase(response.pos)
-    setWhite(reply)
-    setTurn(turn + 1)
+    const response = extendLine(line, s, at!)
+    if (!response) throw Error('Invalid reply')
+    setLine(response.line)
     setLost(response.captured)
     say(
       'White at ' +
-        reply +
+        response.line.lastWhite +
         '. ' +
         (response.captured.length ? 'White captured ' + response.captured.length + '.' : ''),
     )
@@ -364,7 +358,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           last={lastMove}
           coordinates={progress.coordinates}
           marks={marks}
-          focus={preCapture ? taken : unmarked || retry ? [] : focus}
+          focus={highlighted}
           target={target}
           removed={before || intro ? [] : (result?.captured ?? lost)}
           quiz={quiz || testEye || intro}
@@ -434,6 +428,8 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           <span className="sr">
             {!before && spoken}{' '}
             {target !== undefined ? 'Suggested move ' + coord(base, target) + '.' : ''}
+            {!!highlighted.length &&
+              'Outlined stones at ' + highlighted.map((i) => coord(pos, i)).join(', ') + '. '}
             {!!marks.length && 'Red dots at ' + marks.map((i) => coord(pos, i)).join(', ') + '.'}
           </span>
         </div>
@@ -445,7 +441,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
                 Practice
               </button>
             ) : (
-              <button className="secondary" onClick={reset}>
+              <button className="secondary" onClick={() => select(id)}>
                 <RotateCcw />
                 Replay
               </button>
