@@ -25,6 +25,12 @@ test('play the full course on a phone, including opponent replies and ko', async
   await open(page)
   for (const [id, puzzle] of course.entries()) {
     let pos = initial(puzzle)
+    if (puzzle.number === 0) {
+      const chapter = page.locator('.chapter')
+      const label = 'Lesson ' + String(puzzle.chapter + 1).padStart(2, '0')
+      await expect(chapter).toHaveText(label)
+      await expect(chapter).toHaveAccessibleName(label + ', choose a lesson')
+    }
     const opening = puzzle.number === 0 && lessons[puzzle.chapter].opening
     if (opening) {
       await expect(page.locator('h1')).toHaveText(opening.title)
@@ -953,7 +959,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await open(page)
       for (const menu of ['', 'Learn', 'Practice', 'Settings', 'Progress']) {
         if (menu) await button(page, menu).click()
-        const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+        const scan = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+          .analyze()
         expect
           .soft(
             scan.violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),

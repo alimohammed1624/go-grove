@@ -40,6 +40,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   const entry = course[id]
   const puzzle = review && entry.review ? entry.review : entry
   const lesson = lessons[entry.chapter]
+  const lessonLabel = 'Lesson ' + String(entry.chapter + 1).padStart(2, '0')
   const firstLesson = entry.chapter === 0
   const study = !review && entry.number === 0 ? lesson.opening : undefined
   const [saved] = useState(() => (resume && !review ? resumeLine(id, puzzle, study) : undefined))
@@ -401,13 +402,9 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       </div>
       <Coach>
         <div className="course-line">
-          <button
-            className="chapter"
-            onClick={map}
-            aria-label={'Lesson ' + (entry.chapter + 1) + ', choose a lesson'}
-          >
+          <button className="chapter" onClick={map} aria-label={lessonLabel + ', choose a lesson'}>
             <Layers2 size={18} />
-            Lesson {String(entry.chapter + 1).padStart(2, '0')}
+            {lessonLabel}
             <ChevronDown size={16} />
           </button>
           <span>
