@@ -1,0 +1,267 @@
+import { test, expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import { course, answers, initial, attempt, replyTo } from '../src/course.ts'
+import { coord, index, play } from '../src/go.ts'
+
+const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
+const point = (p: Page, at: string) => p.locator('[data-point="' + at + '"]')
+const playAt = (p: Page, at: string) => point(p, at).click()
+async function open(p: Page) {
+  await p.goto('./')
+  await expect(p.locator('h1')).toHaveText('Your first capture')
+  await p.evaluate(() => document.fonts.ready)
+}
+
+test('play the full course on a phone, including opponent replies and ko', async ({ browser }) => {
+  test.setTimeout(90000)
+  const page = await browser.newPage({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+    reducedMotion: 'reduce',
+  })
+  const failures: string[] = []
+  page.on('pageerror', (err) => failures.push(err.message))
+  await open(page)
+  for (const [id, puzzle] of course.entries()) {
+    let pos = initial(puzzle)
+    for (const s of puzzle.steps) {
+      await expect(page.locator('h1')).toHaveText(s.title)
+      const move = answers(pos, s)[0]
+      const next = attempt(pos, s, move)
+      const choice = point(page, coord(pos, move))
+      await expect(choice).toBeEnabled()
+      await choice.tap()
+      const reply = replyTo(s, pos, move)
+      if (reply) {
+        const res = play(next.pos, index(pos, reply), 'W')
+        if (!res.ok) throw Error('invalid reply')
+        pos = res.pos
+        await expect(point(page, reply)).toHaveAccessibleName(/white stone, last move/)
+      }
+    }
+    await expect(page.locator('.copy p')).toHaveText(puzzle.success)
+    if (id === course.length - 1) break
+    const next = page.locator('.coach .primary')
+    await expect(next).toHaveText(course[id + 1].chapter !== puzzle.chapter ? 'Next lesson' : 'Continue')
+    await next.tap()
+  }
+  await expect(page.locator('h1')).toHaveText('Course complete!')
+  await page.locator('.coach .primary').tap()
+  await expect(page.locator('.score-card strong')).toHaveText('34 / 34')
+  await expect(page.locator('.statistics')).toContainText('8 of 8')
+  await expect(page.locator('.review')).toHaveCount(0)
+  expect(failures).toEqual([])
+  await page.close()
+})
+
+test('keyboard capture, focus after continue and saved settings', async ({ page }) => {
+  await open(page)
+  await button(page, 'Mute sound').click()
+  await button(page, 'Settings').click()
+  await page.getByRole('switch', { name: 'Board coordinates' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.rank')).toHaveCount(0)
+  await point(page, 'D4').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(point(page, 'E4')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(point(page, 'D4')).toHaveAccessibleName('D4, empty')
+  await button(page, 'Continue').click()
+  await expect(point(page, 'D4')).toBeFocused()
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('The last liberty')
+  await expect(button(page, 'Enable sound')).toBeVisible()
+  await expect(page.locator('.rank')).toHaveCount(0)
+})
+
+test('a demo explains without awarding progress, mistakes rewind and can be reviewed', async ({
+  page,
+}) => {
+  await open(page)
+  await button(page, 'Hint').click()
+  await expect(page.locator('.copy')).toContainText('Stones go on')
+  await button(page, 'Hide hint').click()
+  await button(page, 'Show me').click()
+  await expect(page.locator('.board-status')).toContainText('Watch Mochi')
+  await expect(point(page, 'D4')).toHaveAccessibleName('D4, empty')
+  await expect(point(page, 'E4')).toBeEnabled()
+  await expect(point(page, 'D4')).toHaveAccessibleName('D4, white stone')
+  await playAt(page, 'A2')
+  await expect(point(page, 'A2')).toBeEnabled()
+  await expect(page.locator('.trace')).toBeVisible()
+  await expect(point(page, 'E4')).toHaveAccessibleName(/liberty/)
+  await playAt(page, 'E4')
+  await button(page, 'Progress').click()
+  await expect(page.locator('.score-card strong')).toHaveText('1 / 34')
+  await button(page, 'Review 1 puzzle').click()
+  await expect(page.locator('.target')).toHaveCount(0)
+  await expect(page.locator('.copy p')).toContainText('last liberty')
+  await playAt(page, 'E4')
+  await page.locator('.coach .primary').click()
+  await expect(page.locator('.review')).toHaveCount(0)
+  await button(page, 'Continue learning').click()
+  await expect(page.locator('h1')).toHaveText('The last liberty')
+})
+
+test('skipping ahead never awards incomplete lessons, occupied taps are harmless', async ({ page }) => {
+  await open(page)
+  await button(page, 'Learn').click()
+  await page.getByRole('button', { name: /Spot the capture/ }).click()
+  await playAt(page, 'C5')
+  await expect(page.locator('.copy')).toContainText('already a stone')
+  await playAt(page, 'D5')
+  await expect(page.locator('h1')).toHaveText('Nicely played!')
+  await button(page, 'Continue').click()
+  await expect(page.locator('h1')).toHaveText('Your first capture')
+  await button(page, 'Progress').click()
+  await expect(page.locator('.review')).toHaveCount(0)
+})
+
+test('preserve a ladder through Progress and support both snapback paths', async ({ page }) => {
+  await open(page)
+  await button(page, 'Learn').click()
+  await page.getByRole('button', { name: /The ladder/ }).click()
+  await page.getByRole('button', { name: /Read ahead/ }).click()
+  await playAt(page, 'E6')
+  await expect(page.locator('h1')).toHaveText('Turn the corner')
+  await button(page, 'Progress').click()
+  await button(page, 'Continue learning').click()
+  await expect(page.locator('h1')).toHaveText('Turn the corner')
+  await button(page, 'Learn').click()
+  await page.getByRole('button', { name: /Choosing your move/ }).click()
+  await page.getByRole('button', { name: /Set a snapback/ }).click()
+  for (const move of ['B1', 'A1']) {
+    await playAt(page, move)
+    await expect(page.locator('h1')).toHaveText('Snap back')
+    await playAt(page, move)
+    await expect(page.locator('.copy p')).toContainText('snapback')
+    await button(page, 'Restart puzzle').click()
+  }
+})
+
+test('two-player practice supports undo, captures, area, and two passes', async ({ page }) => {
+  await open(page)
+  await button(page, 'Practice').click()
+  await button(page, 'Friend').click()
+  await button(page, '5 × 5').click()
+  await button(page, 'Start game').click()
+  await playAt(page, 'A2')
+  await button(page, 'Undo move').click()
+  await expect(point(page, 'A2')).toHaveAccessibleName('A2, empty')
+  for (const move of ['A2', 'A1', 'B1']) await playAt(page, move)
+  await expect(page.locator('h1')).toHaveText('Black wins!')
+  await button(page, 'New game').click()
+  await button(page, 'Area game').click()
+  await button(page, 'Start over').click()
+  for (const move of ['A2', 'E4', 'B1', 'D5']) await playAt(page, move)
+  await button(page, 'Pass').click()
+  await button(page, 'End game').click()
+  await expect(page.locator('h1')).toHaveText('White wins!')
+  await expect(page.locator('.copy p')).toContainText('Black 3 · White 3.5')
+  await expect(page.locator('.territory')).toHaveCount(2)
+  await button(page, 'Progress').click()
+  await expect(page.locator('.statistics')).toContainText('games finished 2')
+})
+
+test('coach moves, undo and hints work, and entering review asks before leaving a game', async ({
+  page,
+}) => {
+  await open(page)
+  await button(page, 'Hint').click()
+  await playAt(page, 'E4')
+  await button(page, 'Practice').click()
+  await button(page, '9 × 9').click()
+  await button(page, 'Rules').click()
+  await expect(page.getByRole('dialog', { name: 'How to play Go' })).toBeVisible()
+  await button(page, 'Got it').click()
+  await button(page, 'Start game').click()
+  await expect(page.locator('.crossing')).toHaveCount(81)
+  await playAt(page, 'E5')
+  await expect(page.locator('.board-status')).toContainText('Mochi')
+  await expect(page.locator('.crossing > .stone.W')).toHaveCount(1)
+  await button(page, 'Undo move').click()
+  await expect(page.locator('.crossing > .stone')).toHaveCount(0)
+  await button(page, 'Hint').click()
+  await expect(page.locator('.target')).toBeVisible()
+  await button(page, 'Progress').click()
+  await button(page, 'Review 1 puzzle').click()
+  await expect(page.getByRole('dialog', { name: 'Leave practice?' })).toBeVisible()
+  await button(page, 'Stay').click()
+  await button(page, 'Resume game').click()
+  await expect(page.locator('.crossing')).toHaveCount(81)
+})
+
+test('board, prompt and main controls fit phone, tablet and desktop layouts', async ({ page }) => {
+  await open(page)
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [360, 740],
+    [390, 844],
+    [414, 896],
+    [768, 1024],
+    [812, 375],
+    [914, 412],
+    [1024, 768],
+    [1280, 720],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    for (const sel of ['.board', '.copy p', '.coach .primary', '.coach .secondary', '.board-status']) {
+      const loc = page.locator(sel)
+      await expect(loc).toBeInViewport({ ratio: 0.99 })
+      expect(
+        await loc.evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 4))
+        }),
+        width + 'x' + height + ' obscures ' + sel,
+      ).toBe(true)
+    }
+  }
+})
+
+test('accessibility checks for the lesson board and menus', async ({ page }) => {
+  await open(page)
+  for (const menu of ['', 'Learn', 'Practice', 'Settings', 'Progress']) {
+    if (menu) await button(page, menu).click()
+    const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+    expect
+      .soft(
+        scan.violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
+        menu || 'board',
+      )
+      .toEqual([])
+    if (menu) await page.keyboard.press('Escape')
+  }
+})
+
+test('finishing a gap completes the course and replay advances one puzzle at a time', async ({
+  page,
+}) => {
+  await open(page)
+  await page.evaluate(
+    (count) =>
+      localStorage.setItem(
+        'go-grove-v1',
+        JSON.stringify({
+          current: 0,
+          solved: Array.from({ length: count - 1 }, (_, i) => i + 1),
+          review: [],
+        }),
+      ),
+    course.length,
+  )
+  await page.reload()
+  await playAt(page, 'E4')
+  await expect(page.locator('h1')).toHaveText('Course complete!')
+  await page.locator('.coach .primary').click()
+  await button(page, 'Replay lessons').click()
+  await expect(page.locator('h1')).toHaveText('Your first capture')
+  await playAt(page, 'E4')
+  await expect(page.locator('h1')).toHaveText('Nicely played!')
+  await button(page, 'Continue').click()
+  await expect(page.locator('h1')).toHaveText('The last liberty')
+})
