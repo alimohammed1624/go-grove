@@ -41,6 +41,7 @@ export function Board({
   const padding = coordinates ? 0.21 : 0.094
   const square = 100 / (size + 2 * padding)
   const units = Array.from({ length: size }, (_, i) => i)
+  const end = size - 1
   const dotIndices = size === 9 ? [2, 6] : [1, size - 2]
   const mid = (cells.length - 1) / 2
 
@@ -66,22 +67,23 @@ export function Board({
       }
     >
       <div className="lines" aria-hidden>
-        {units.map((i) => (
-          <div key={i}>
-            <i style={{ top: (i / (size - 1)) * 100 + '%' }} />
-            <i style={{ left: (i / (size - 1)) * 100 + '%' }} />
-            {coordinates && (
-              <>
-                <span className="rank" style={{ top: (i / (size - 1)) * 100 + '%' }}>
-                  {size - i}
-                </span>
-                <span className="file" style={{ left: (i / (size - 1)) * 100 + '%' }}>
-                  {coord(pos, i)[0]}
-                </span>
-              </>
-            )}
-          </div>
-        ))}
+        <svg viewBox={`0 0 ${end} ${end}`}>
+          <path
+            vectorEffect="non-scaling-stroke"
+            d={units.map((i) => `M0 ${i}H${end}M${i} 0V${end}`).join('')}
+          />
+        </svg>
+        {coordinates &&
+          units.map((i) => (
+            <div key={i}>
+              <span className="rank" style={{ top: (i / end) * 100 + '%' }}>
+                {size - i}
+              </span>
+              <span className="file" style={{ left: (i / end) * 100 + '%' }}>
+                {coord(pos, i)[0]}
+              </span>
+            </div>
+          ))}
       </div>
       <div
         className={'intersections' + (frozen ? ' frozen' : '') + (quiz ? ' quiz' : '')}

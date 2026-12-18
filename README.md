@@ -2,7 +2,7 @@
 
 [**Play Go Grove**](https://alimohammed1624.github.io/go-grove/)
 
-Learn the board game Go with Mochi the fox. Start by taking a single stone, then learn to spot a threat, choose a trade, read a ladder and count a finished board.
+Learn the board game Go with Mochi. Start by taking a single stone, then learn to spot a threat, choose a trade, read a ladder and count a finished board.
 
 ## Playing
 
@@ -11,7 +11,7 @@ Learn the board game Go with Mochi the fox. Start by taking a single stone, then
 - **Practice** offers 5×5, 7×7 and 9×9 boards against a simple computer opponent or a friend sharing the device.
 - **Progress** keeps track of completed puzzles and practice results. Solve assisted puzzles again without help to clear them from review.
 
-Progress and settings live in this browser’s local storage. Reloading resumes the course at a puzzle boundary. Practice games last until you leave the game or reload. There are no accounts, tracking scripts or server-side game services.
+Go Grove follows the system’s light or dark appearance, even during a game. Progress and settings live in this browser’s local storage. Reloading resumes the course at a puzzle boundary. Practice games last until you leave the game or reload. There are no accounts, tracking scripts or server-side game services.
 
 ### Practice rules
 
@@ -50,4 +50,4 @@ Set `CHROMIUM_PATH` to use an existing Chromium binary. Set `TEST_SITE` to a dep
 
 ## Credits
 
-The landscape, wooden board texture, fox and logo were created for Go Grove. The app bundles [Nunito](public/licenses/nunito.txt), [Fraunces](public/licenses/fraunces.txt), [Lucide](public/licenses/lucide.txt) and [React](public/licenses/react.txt).
+The app bundles [DM Sans](public/licenses/dm-sans.txt), [Lucide](public/licenses/lucide.txt) and [React](public/licenses/react.txt).

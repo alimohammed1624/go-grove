@@ -201,6 +201,7 @@ test('board, prompt and main controls fit phone, tablet and desktop layouts', as
     [390, 844],
     [414, 896],
     [768, 1024],
+    [568, 320],
     [812, 375],
     [914, 412],
     [1024, 768],
@@ -223,20 +224,99 @@ test('board, prompt and main controls fit phone, tablet and desktop layouts', as
   }
 })
 
-test('accessibility checks for the lesson board and menus', async ({ page }) => {
+test('long feedback and area practice controls stay above the phone navigation', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 320, height: 568 })
   await open(page)
-  for (const menu of ['', 'Learn', 'Practice', 'Settings', 'Progress']) {
-    if (menu) await button(page, menu).click()
-    const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
-    expect
-      .soft(
-        scan.violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
-        menu || 'board',
+  await button(page, 'Learn').click()
+  await page.getByRole('button', { name: /Territory and scoring/ }).click()
+  await page.getByRole('button', { name: /Win by half a point/ }).click()
+  await playAt(page, 'C3')
+  await expect(page.locator('.copy p')).toContainText('Black wins 13 to 12½')
+  const checkControls = async () => {
+    await expect(page.locator('.board')).toBeInViewport({ ratio: 0.99 })
+    const bottom = await page
+      .locator('.coach .actions')
+      .evaluate((el) => el.getBoundingClientRect().bottom)
+    const limit = await page
+      .locator('nav')
+      .evaluate((el) =>
+        getComputedStyle(el).position === 'fixed' ? el.getBoundingClientRect().top : innerHeight,
       )
-      .toEqual([])
-    if (menu) await page.keyboard.press('Escape')
+    expect(bottom).toBeLessThanOrEqual(limit)
+  }
+  await checkControls()
+  await button(page, 'Practice').first().click()
+  await button(page, 'Area game').click()
+  await button(page, 'Friend').click()
+  await button(page, 'Start game').click()
+  for (const [width, height] of [
+    [320, 568],
+    [360, 740],
+    [375, 812],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await checkControls()
   }
 })
+
+test('system theme switches mid-game without changing moves or stone colors', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await open(page)
+  const canvas = page.locator('html')
+  await expect(canvas).toHaveCSS('background-color', 'rgb(25, 26, 25)')
+  const darkHeader = await page.locator('header').evaluate((el) => getComputedStyle(el).backgroundColor)
+  const darkBoard = await page.locator('.board').evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(page.locator('nav')).toHaveCSS('background-color', darkHeader)
+  await button(page, 'Practice').click()
+  await button(page, 'Friend').click()
+  await button(page, 'Start game').click()
+  await playAt(page, 'D4')
+  await playAt(page, 'B6')
+  const stones = () =>
+    page
+      .locator('.crossing > .stone')
+      .evaluateAll((nodes) =>
+        nodes.map((el) => [
+          getComputedStyle(el).backgroundColor,
+          el.classList.contains('marked') ? getComputedStyle(el, '::after').borderColor : null,
+        ]),
+      )
+  const darkStones = await stones()
+  expect(darkStones).toHaveLength(2)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(canvas).toHaveCSS('background-color', 'rgb(247, 246, 240)')
+  await expect(page.locator('header')).not.toHaveCSS('background-color', darkHeader)
+  await expect(page.locator('.board')).not.toHaveCSS('background-color', darkBoard)
+  expect(await stones()).toEqual(darkStones)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(page.locator('header')).toHaveCSS('background-color', darkHeader)
+  await expect(point(page, 'B6')).toHaveAccessibleName('B6, white stone, last move')
+  await expect(page.locator('.board-status')).toContainText('Black to play')
+})
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(
+    'accessibility checks for the lesson board and menus in ' + colorScheme + ' mode',
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme })
+      await open(page)
+      for (const menu of ['', 'Learn', 'Practice', 'Settings', 'Progress']) {
+        if (menu) await button(page, menu).click()
+        const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()
+        expect
+          .soft(
+            scan.violations.map((v) => [v.id, v.nodes[0].target, v.nodes[0].failureSummary]),
+            menu || 'board',
+          )
+          .toEqual([])
+        if (menu) await page.keyboard.press('Escape')
+      }
+    },
+  )
+}
 
 test('finishing a gap completes the course and replay advances one puzzle at a time', async ({
   page,

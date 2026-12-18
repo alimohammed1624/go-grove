@@ -3,19 +3,22 @@ import { X } from 'lucide-react'
 import { Stone } from './Board.tsx'
 import type { Color } from './go.ts'
 
-export function Coach({ children, celebrate = false }: { children: ReactNode; celebrate?: boolean }) {
+export function Coach({ children }: { children: ReactNode }) {
   return (
-    <section className={'coach' + (celebrate ? ' happy' : '')} aria-label="Mochi’s guide">
-      <img
-        className="fox"
-        src={import.meta.env.BASE_URL + 'mochi.svg'}
-        alt="Mochi the fox"
-        draggable="false"
-      />
+    <section className="coach" aria-label="Mochi’s guide">
       {children}
     </section>
   )
 }
+export function Heading({ text }: { text: string }) {
+  return (
+    <h1>
+      {text}
+      {!/[!?]$/.test(text) && <span className="stop" aria-hidden />}
+    </h1>
+  )
+}
+
 export function Status({
   color,
   children,

@@ -12,7 +12,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Board } from './Board.tsx'
-import { Coach, Status } from './common.tsx'
+import { Coach, Heading, Status } from './common.tsx'
 import {
   advance,
   area,
@@ -149,10 +149,12 @@ export function Practice({ game, progress, record, setup, rules }: Props) {
       score.black +
       ' · White ' +
       (score.white + komi) +
-      '. Squares show territory. All stones left on the board count. White gets ½ extra.'
+      '. Squares mark territory. All remaining stones count. White gets ½ extra.'
   const prompt = first
     ? 'Capture a stone or group first to win.'
-    : 'Control more area to win. Finish captures before passing. Two passes end the game.'
+    : count
+      ? 'Finish captures before passing. Two passes end the game.'
+      : 'Control more area to win. Finish captures before passing. Two passes end the game.'
   return (
     <>
       <div className="playfield">
@@ -178,7 +180,8 @@ export function Practice({ game, progress, record, setup, rules }: Props) {
                 title="Undo"
                 aria-label="Undo move"
               >
-                <Undo2 size={20} />
+                <Undo2 size={18} />
+                Undo
               </button>
             )
           }
@@ -186,7 +189,7 @@ export function Practice({ game, progress, record, setup, rules }: Props) {
           {outcome || (thinking ? 'Mochi is thinking…' : nameOf(color) + ' to play')}
         </Status>
       </div>
-      <Coach celebrate={!!outcome}>
+      <Coach>
         <div className="course-line">
           <button className="chapter" onClick={setup}>
             <Settings2 size={18} />
@@ -199,7 +202,7 @@ export function Practice({ game, progress, record, setup, rules }: Props) {
         </div>
         <div className="ruler" />
         <div className="copy" aria-live="polite">
-          <h1>{outcome || (first ? 'First capture' : 'Area game')}</h1>
+          <Heading text={outcome || (first ? 'First capture' : 'Area game')} />
           <p>{outcome ? summary : message || [latest, prompt].join(' ')}</p>
         </div>
         <div className="detail-row">

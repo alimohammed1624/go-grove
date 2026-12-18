@@ -1,16 +1,11 @@
 import { useState, useEffect } from 'react'
 import {
   ArrowRight,
-  BookOpen,
   Check,
   ChevronDown,
   ChevronRight,
   CircleHelp,
-  Leaf,
   Settings,
-  Sprout,
-  Swords,
-  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react'
@@ -71,17 +66,12 @@ export default function App() {
         aria-current={!game ? 'page' : undefined}
         onClick={() => (game ? confirm('learn') : map())}
       >
-        <BookOpen />
         Learn
       </button>
       <button aria-current={game ? 'page' : undefined} onClick={() => show('Practice')}>
-        <Swords />
         Practice
       </button>
-      <button onClick={() => show('Progress')}>
-        <Trophy />
-        Progress
-      </button>
+      <button onClick={() => show('Progress')}>Progress</button>
     </nav>
   )
   const summary = course.map((p, i) => ({ ...p, id: i, done: progress.solved.includes(i) }))
@@ -93,7 +83,7 @@ export default function App() {
       <header>
         <div className="header-inner">
           <div className="brand">
-            <img src={import.meta.env.BASE_URL + 'sprout.svg'} alt="" />
+            <img src={import.meta.env.BASE_URL + 'grove.svg'} alt="" />
             Go Grove
           </div>
           {nav}
@@ -113,7 +103,6 @@ export default function App() {
         </div>
       </header>
       <main>
-        <div className="valley" aria-hidden />
         <div className="game">
           {game ? (
             <Practice
@@ -143,7 +132,7 @@ export default function App() {
         <Dialog title={panel} close={close} key={panel}>
           {panel === 'Lessons' && (
             <>
-              <p className="intro">Choose a puzzle. Each leaf marks one you’ve solved.</p>
+              <p className="intro">Choose any puzzle. Checkmarks show which ones you’ve solved.</p>
               <div className="lesson-list">
                 {lessons.map((lesson, n) => {
                   const items = summary.filter((p) => p.chapter === n)
@@ -174,7 +163,7 @@ export default function App() {
                               onClick={() => select(item.id)}
                             >
                               {item.done ? (
-                                <Leaf size={17} fill="currentColor" aria-label="Solved" />
+                                <Check size={17} aria-label="Solved" />
                               ) : (
                                 <span>{item.number + 1}</span>
                               )}
@@ -204,7 +193,6 @@ export default function App() {
           {panel === 'Progress' && (
             <>
               <div className="score-card">
-                <Sprout />
                 <strong>
                   {progress.solved.length} / {course.length}
                 </strong>

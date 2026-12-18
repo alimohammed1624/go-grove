@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 44">
+  <style>
+    .hills { fill: #1b1b18 }
+    @media (prefers-color-scheme: dark) { .hills { fill: #f6f3e9 } }
+  </style>
+  <circle cx="33" cy="11" r="9.5" fill="#f34b2a" />
+  <path class="hills" d="M1 40V24a15 15 0 0 1 15-15v31Zm18 0a19 19 0 0 1 19-19v19Zm22 0V23a17 17 0 0 1 6 13v4Z"/>
+</svg>

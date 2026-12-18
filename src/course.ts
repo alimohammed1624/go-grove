@@ -60,7 +60,7 @@ export const lessons: Lesson[] = [
         'The white stone had no empty crossings left beside it. Those breathing spaces are called liberties.',
         step(
           'Your first capture',
-          'Place a black stone on the glowing point to capture the white stone in the center.',
+          'Place a black stone on the red ring to capture the white stone in the center.',
           'Stones go on the crossings. Close the gap to the right of the center stone.',
           capture(),
           { guide: true },

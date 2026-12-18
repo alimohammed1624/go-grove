@@ -5,14 +5,14 @@ import {
   ChevronDown,
   CircleHelp,
   Lightbulb,
-  Map,
+  Layers2,
   Play,
   RotateCcw,
   Sparkles,
   Swords,
 } from 'lucide-react'
 import { Board } from './Board.tsx'
-import { Coach, Status } from './common.tsx'
+import { Coach, Heading, Status } from './common.tsx'
 import {
   answers,
   attempt,
@@ -253,7 +253,8 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
               title="Restart puzzle"
               onClick={reset}
             >
-              <RotateCcw size={19} />
+              <RotateCcw size={17} />
+              Restart
             </button>
           }
         >
@@ -261,15 +262,15 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           {status}
         </Status>
       </div>
-      <Coach celebrate={won}>
+      <Coach>
         <div className="course-line">
           <button
             className="chapter"
             onClick={map}
             aria-label={'Lesson ' + (puzzle.chapter + 1) + ', choose a lesson'}
           >
-            <Map size={19} />
-            Lesson {puzzle.chapter + 1}
+            <Layers2 size={18} />
+            Lesson {String(puzzle.chapter + 1).padStart(2, '0')}
             <ChevronDown size={16} />
           </button>
           <span>
@@ -291,7 +292,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           ))}
         </div>
         <div className="copy" aria-live="polite" aria-atomic>
-          <h1>{title}</h1>
+          <Heading text={title} />
           <p className={phase === 'retry' ? 'retry-text' : ''}>{body}</p>
           <span className="sr">
             {spoken} {target !== undefined ? 'Suggested move ' + coord(base, target) + '.' : ''}
@@ -344,13 +345,6 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
                 </>
               )}
             </button>
-          </div>
-        )}
-        {won && (
-          <div className="burst" aria-hidden>
-            {Array.from({ length: 12 }, (_, i) => (
-              <i key={i} style={{ left: i * 9 + '%', animationDelay: ((i * 7) % 5) * 0.064 + 's' }} />
-            ))}
           </div>
         )}
       </Coach>
