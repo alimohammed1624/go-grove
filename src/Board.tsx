@@ -16,7 +16,6 @@ export interface BoardProps {
   color: Color
   coordinates: boolean
   last?: number
-  miss?: number
   target?: number
   marks?: number[]
   focus?: number[]
@@ -41,7 +40,6 @@ export function Board({
   frozen,
   quiz,
   picked,
-  miss,
 }: BoardProps) {
   const { size, cells } = pos
   const [cursor, setCursor] = useState(Math.floor(cells.length / 2))
@@ -129,10 +127,7 @@ export function Board({
                     data-index={i}
                     data-point={point}
                     className={
-                      'crossing' +
-                      (i === last ? ' latest' : '') +
-                      (i === miss ? ' missed' : '') +
-                      (highlighted ? ' highlighted' : '')
+                      'crossing' + (i === last ? ' latest' : '') + (highlighted ? ' highlighted' : '')
                     }
                     aria-disabled={frozen || undefined}
                     onKeyDown={(e) => navigate(e, i)}
@@ -148,11 +143,6 @@ export function Board({
                     ) : (
                       <>
                         {i === target && <i className="target" />}
-                        {i === miss && !quiz && (
-                          <i className="trace">
-                            <Stone color={color} />
-                          </i>
-                        )}
                         {isLiberty && <i className="liberty" />}
                         {owners && owners[i] !== '.' && <i className={'territory ' + owners[i]} />}
                         {removed?.includes(i) && (

@@ -90,7 +90,9 @@ test('learn placement, open sides and captures, then compare before and after', 
   await expect(copy).toContainText('stay where you place them')
   await playAt(page, 'B4')
   await expect(copy).toContainText('diagonal')
-  await expect(page.locator('.trace')).toBeVisible()
+  await expect(point(page, 'B4')).toHaveAccessibleName(/black stone, last move/)
+  await button(page, 'Try again').click()
+  await expect(point(page, 'B4')).toHaveAccessibleName('B4, empty')
   await expect(dots).toHaveCount(3)
   await playAt(page, 'D3')
   await expect(page.locator('h1')).toHaveText('Two liberties')
@@ -323,12 +325,135 @@ test('later lessons teach on the position, and examples leave progress untouched
   }
 })
 
+test('warm-up help does not count against an independent solve', async ({ page }) => {
+  await open(page)
+  for (const [id, inspect, move] of [
+    [5, 'D4', 'E3'],
+    [10, 'D4', 'D3'],
+    [15, 'B3', 'C3'],
+    [19, 'F6', 'F6'],
+    [23, 'F5', 'E6'],
+    [26, 'C1', 'B1'],
+    [30, 'B2', 'A2'],
+  ] as const) {
+    await selectPuzzle(page, id)
+    const guides = page.locator('.target, .liberty, .highlighted, .picked')
+    await expect(guides).toHaveCount(0)
+    await playAt(page, id === 5 ? 'B6' : 'A5')
+    await button(page, 'Hint').click()
+    await button(page, 'Show me').click()
+    await button(page, 'Try it').click()
+    await expect(guides).toHaveCount(0)
+    await playAt(page, inspect)
+    await playAt(page, move)
+    if (id === 23)
+      for (const next of ['G5', 'F7', 'G7']) {
+        await button(page, 'Watch White').click()
+        await playAt(page, next)
+      }
+    if (id === 26) await playAt(page, 'C1')
+    if (id === 30) await button(page, '10').click()
+    await expect(page.locator('.copy p')).toHaveText(course[id].success)
+    expect((await saved(page)).review).toEqual([])
+  }
+})
+
+test('retry keeps the actual move and liberty counts together until the player rewinds', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await open(page)
+  await selectPuzzle(page, 5)
+  await playAt(page, 'D4')
+  await playAt(page, 'B5')
+  const copy = page.locator('.copy p')
+  await expect(copy).toContainText('3 liberties')
+  await expect(point(page, 'E3')).toBeDisabled()
+  await fits(page)
+  await button(page, 'Progress').click()
+  await expect(page.locator('.score-card strong')).toHaveText('0 / 34')
+  await button(page, 'Continue learning').click()
+  await expect(point(page, 'B5')).toHaveAccessibleName(/black stone, last move/)
+  await expect(page.locator('.liberty')).toHaveCount(3)
+  for (const at of ['B7', 'A6', 'C6']) await expect(point(page, at)).toHaveAccessibleName(/liberty/)
+  await button(page, 'Try again').press('Enter')
+  await expect(point(page, 'B5')).toHaveAccessibleName('B5, empty')
+  await expect(page.locator('.liberty')).toHaveCount(1)
+  await expect(point(page, 'E3')).toHaveAccessibleName(/liberty/)
+  await expect(copy).toHaveText(course[5].steps[0].prompt)
+  await playAt(page, 'E3')
+  expect((await saved(page)).review).toEqual([5])
+  await button(page, 'Continue').click()
+  await playAt(page, 'D3')
+  await expect(copy).toContainText('That’s atari')
+  await expect(point(page, 'D5')).toHaveAccessibleName(/liberty/)
+  await button(page, 'Hint').click()
+  await expect(copy).toHaveText(course[6].steps[0].hint)
+  await expect(point(page, 'D3')).toHaveAccessibleName('D3, empty')
+  await button(page, 'Hide hint').click()
+  await playAt(page, 'D5')
+  await expect(point(page, 'C5')).toHaveAccessibleName('C5, empty')
+  // A legal capture can still be the wrong trade. Undo must restore the prisoner.
+  await selectPuzzle(page, 19)
+  await playAt(page, 'A3')
+  await playAt(page, 'A3')
+  await expect(point(page, 'B3')).toHaveAccessibleName('B3, empty')
+  await button(page, 'Try again').click()
+  await expect(point(page, 'B3')).toHaveAccessibleName('B3, white stone')
+  await expect(page.locator('.liberty')).toHaveCount(2)
+  await playAt(page, 'F6')
+  await expect(page.locator('.board-status')).toContainText('2 captured')
+  await selectPuzzle(page, 23)
+  await playAt(page, 'F5')
+  await playAt(page, 'F5')
+  await expect(copy).toContainText('run to E6')
+  await expect(point(page, 'E6')).toHaveAccessibleName(/liberty/)
+  await expect(page.locator('.liberty')).toHaveCount(1)
+  await button(page, 'Try again').click()
+  await expect(page.locator('.liberty')).toHaveCount(2)
+  await playAt(page, 'E6')
+  await button(page, 'Watch White').click()
+  await playAt(page, 'F6')
+  await button(page, 'Try again').click()
+  await expect(point(page, 'F5')).toHaveAccessibleName(/white stone, last move/)
+  await expect(point(page, 'E6')).toHaveAccessibleName(/black stone/)
+  await expect(page.locator('h1')).toHaveText('Turn the corner')
+})
+
+test('fixed moves give separate feedback and hints, and comparisons mark the relevant space', async ({
+  page,
+}) => {
+  await open(page)
+  for (const [id, beforeDots] of [
+    [22, 2],
+    [27, 3],
+    [28, 3],
+    [33, 0],
+  ] as const) {
+    await selectPuzzle(page, id)
+    const s = course[id].steps[0]
+    const copy = page.locator('.copy p')
+    await playAt(page, id === 33 ? 'A1' : 'A7')
+    await expect(copy).toHaveText(s.explain!)
+    await expect(button(page, 'Hint')).toHaveAttribute('aria-pressed', 'false')
+    await button(page, 'Hint').click()
+    await expect(copy).toHaveText(s.hint)
+    await button(page, 'Show me').click()
+    await button(page, 'See before').click()
+    await expect(page.locator('.liberty')).toHaveCount(beforeDots)
+    await expect(copy).toHaveText(s.before!)
+    await button(page, 'Try it').click()
+    await expect(copy).toHaveText(s.prompt)
+  }
+})
+
 test('guided groups become an unmarked review after reload', async ({ page }) => {
   await open(page)
   await selectPuzzle(page, 5)
   await playAt(page, 'B6')
   await expect(page.locator('.highlighted')).toHaveCount(2)
   await playAt(page, 'E4')
+  await button(page, 'Hint').click()
   await expect(point(page, 'E3')).toHaveAccessibleName(/liberty/)
   await playAt(page, 'E3')
   await expect(page.locator('.board-status')).toContainText('2 captured')
@@ -396,7 +521,14 @@ test('test both eyes and count territory before awarding progress', async ({ pag
     await playAt(page, 'B1')
     await expect(page.locator('h1')).toHaveText('Can White play?')
     await expect(page.locator('.liberty')).toHaveCount(2)
+    await point(page, 'B1').hover()
+    expect(await point(page, 'B1').evaluate((el) => getComputedStyle(el, '::before').content)).toBe(
+      'none',
+    )
     if (eye === 'A1') {
+      await button(page, 'Hint').click()
+      await expect(page.locator('.copy p')).toContainText('other eye')
+      await button(page, 'Hide hint').click()
       await playAt(page, 'G7')
       await expect(page.locator('.copy p')).toContainText('two red dots')
       expect((await saved(page)).solved).toEqual([])
@@ -424,7 +556,8 @@ test('test both eyes and count territory before awarding progress', async ({ pag
   await button(page, '5').click()
   await expect(page.locator('.copy p')).toContainText('five black squares')
   expect((await saved(page)).solved).toEqual([26])
-  await button(page, '10').click()
+  await button(page, '10').press('Enter')
+  await expect(page.locator('.crossing[tabindex="0"]')).toBeFocused()
   await expect(page.locator('.copy p')).toContainText('10 points')
   expect(await saved(page)).toMatchObject({ solved: [26, 30], review: [30] })
   await button(page, 'See before').click()
@@ -432,6 +565,13 @@ test('test both eyes and count territory before awarding progress', async ({ pag
   await button(page, 'See after').click()
   await expect(page.locator('.territory')).toHaveCount(10)
   await fits(page)
+  await button(page, 'Continue').click()
+  await playAt(page, 'B3')
+  await expect(page.locator('.territory.B')).toHaveCount(5)
+  await button(page, 'See before').click()
+  await expect(page.locator('.territory.B')).toHaveCount(0)
+  await expect(page.locator('.territory.W')).toHaveCount(5)
+  await expect(point(page, 'A3')).toHaveAccessibleName(/neutral/)
 })
 
 test('two-player practice supports undo, captures, area, and two passes', async ({ page }) => {

@@ -560,6 +560,8 @@ export const lessons: Lesson[] = [
           place('A1', 'B1'),
           {
             reply: { A1: 'B1', B1: 'A1' },
+            explain:
+              'White still has two liberties. Offer a stone inside the group so White can take it right away.',
             before:
               'White has two liberties. Playing inside will leave both White’s group and your new stone with one liberty.',
             after: 'A2',
@@ -721,7 +723,7 @@ export const lessons: Lesson[] = [
       {
         explain:
           'Look inside the black wall. The three empty crossings along the bottom form one open space.',
-        demo: 'All three points touch along a line. Together they form one space that White could invade.',
+        demo: 'These three empty points form one space. White could play here and still have a liberty.',
         show: { stones: 'A2 B2 C2 D2 D1' },
       },
     ),
@@ -729,10 +731,10 @@ export const lessons: Lesson[] = [
       puzzle(
         'A2 B2 C2 D2 D1',
         'A3 B3 C3 D3 E2 E1',
-        'White would have no liberties there. Black still has the other eye, so White can’t capture. That’s self-capture.',
+        'Black keeps a liberty in the other eye. A white stone here would have no liberties and capture nothing. That’s self-capture.',
         step(
           'Make two eyes',
-          'One big space can be invaded. Divide the three marked points into two separate one-point eyes with a single move.',
+          'White could play inside this big eye. Use one stone to split the three marked points into two small eyes.',
           'Play in the middle of the three empty bottom points.',
           place('B1'),
           {
@@ -760,13 +762,14 @@ export const lessons: Lesson[] = [
             before:
               'There is just one connected space along the right edge. The middle point separates the two ends.',
             after: 'F5',
+            explain: 'The space is still connected. Separate the upper and lower ends to make two eyes.',
           },
         ),
       ),
       puzzle(
         'A3 B3 C3 D3 E2 E1',
         'A2 B2 C2 D2 D1',
-        'You took the point White needed for two eyes. After White’s reply you could fill the last liberty and take the group.',
+        'You blocked White’s only way to make two eyes. After White replied, you filled the last liberty and took the group.',
         step(
           'Deny two eyes',
           'Now Black is attacking. Play inside White’s space to stop White making two eyes.',
@@ -774,6 +777,7 @@ export const lessons: Lesson[] = [
           place('B1'),
           {
             reply: 'A1',
+            explain: 'White could still divide this space into two eyes. Which point would White need?',
             before:
               'The middle crossing would split White’s space into two eyes. It is also the point Black needs.',
             after: 'A2',
@@ -837,7 +841,7 @@ export const lessons: Lesson[] = [
               revealArea: true,
               before:
                 'The walls separate three empty columns. Only the one on the left touches Black alone.',
-              demo: 'Black squares mark five points of territory. The open middle column touches both players, so neither side owns it.',
+              demo: 'The five black squares show territory. The middle column touches both colors, so neither side owns it.',
               check: 'area',
               show: { stones: 'B1 B2 B3 B4 B5' },
             },
@@ -894,6 +898,8 @@ export const lessons: Lesson[] = [
             place('C3'),
             {
               revealArea: true,
+              explain:
+                'The last neutral point is still open. Try adding a stone where neither side scores yet.',
               before:
                 'Black and White each have seven stones and five enclosed points. White’s half-point bonus breaks the tie.',
             },
@@ -1015,9 +1021,9 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
         const libs = nearby.map((n) => chain(after, n).liberties).sort((a, b) => a.length - b.length)[0]
         return feedback(
           false,
-          'White still has ' +
-            qty(libs.length) +
-            ' here. Find a group with only one left before you play.',
+          libs.length === 1
+            ? 'That’s atari. White still has one liberty at the red dot. Try a move that captures immediately.'
+            : 'White still has ' + qty(libs.length) + ' here. A capture must close the very last one.',
           libs,
         )
       }
@@ -1074,7 +1080,10 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
       return feedback(true)
     }
     case 'play':
-      return feedback(goal.points.includes(coord(p, at)), s.explain ?? s.hint)
+      return feedback(
+        goal.points.includes(coord(p, at)),
+        s.explain ?? 'That move leaves the goal unfinished. Try another point.',
+      )
   }
 }
 

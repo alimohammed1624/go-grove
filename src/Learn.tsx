@@ -28,7 +28,7 @@ import { annotations } from './lessonView.ts'
 import { area, coord, index, play, type Position } from './go.ts'
 import { sound, type Progress } from './state.ts'
 
-type Phase = 'intro' | 'ready' | 'demo' | 'retry' | 'reply' | 'check' | 'won'
+type Phase = 'intro' | 'ready' | 'hint' | 'demo' | 'retry' | 'reply' | 'check' | 'won'
 interface Props {
   id: number
   progress: Progress
@@ -41,6 +41,9 @@ interface Props {
 }
 type Display = { phase: Phase; result?: Attempt; at?: number }
 const ready: Display = { phase: 'ready' }
+const eyeHint =
+  'A move must capture or leave a liberty. Tap a red dot. Would Black still have a liberty in the other eye?'
+
 export function Learn({ id, progress, select, solve, map, practice, overview, review }: Props) {
   const entry = course[id]
   const puzzle = review && entry.review ? entry.review : entry
@@ -58,7 +61,6 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   const [display, show] = useState<Display>(start)
   const { phase, result, at } = display
   const [message, tell] = useState('')
-  const [trace, mark] = useState<{ at: number; marks: number[] }>()
   const [helped, help] = useState(false)
   const [spoken, say] = useState('')
   const [before, showBefore] = useState(false)
@@ -71,6 +73,9 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   const end = progress.solved.length === course.length && (!alreadySolved || id === course.length - 1)
   const intro = phase === 'intro'
   const demo = phase === 'demo'
+  const retry = phase === 'retry'
+  const hinting = phase === 'hint'
+  const playable = phase === 'ready' || hinting
   const replyPending = !firstLesson && phase === 'reply'
   const check = phase === 'check' ? s.check : undefined
   const testEye = check === 'eyes'
@@ -83,7 +88,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       : (result?.pos ?? base)
   const last = lastWhite ? index(base, lastWhite) : undefined
   const lastMove = preCapture ? undefined : !before && at !== undefined && !quiz ? at : last
-  const target = preCapture ? last : phase === 'ready' && s.guide ? answers(base, s)[0] : undefined
+  const target = preCapture ? last : (playable || retry) && s.guide ? answers(base, s)[0] : undefined
   const view = before ? 'before' : result?.ok ? 'result' : 'prompt'
   const { dots, focus } = annotations(
     pos,
@@ -91,11 +96,13 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
     view,
     goal.kind === 'suicide' && before ? inspected : (at ?? inspected),
   )
-  const unmarked = review && view === 'prompt' && message !== s.hint
-  const feedback = phase === 'retry' ? result : trace
-  const marks = feedback?.marks.length ? feedback.marks : unmarked ? [] : dots
-  const showingArea = s.revealArea && view === 'result'
-  const frozen = phase !== 'ready' && !testEye && !intro
+  // Let the learner find the shape first. An opening hint or a missed
+  // selection can reveal it. In review, only an explicit hint restores guides.
+  const unmarked = playable && !hinting && (review || (!!opening && !message))
+  const marks = retry ? result!.marks : unmarked ? [] : dots
+  // Show how a move changes area. Only reveal a quiz answer after selection.
+  const showingArea = s.revealArea && (view === 'result' || (before && !quiz))
+  const frozen = !playable && !testEye && !intro
   const taken = base.previous
     ? [...base.previous].flatMap((v, i) => (v === 'B' && base.cells[i] === '.' ? [i] : []))
     : []
@@ -109,7 +116,6 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
     setTestedEye(undefined)
     show(start)
     tell('')
-    mark(undefined)
     setWhite(puzzle.lastWhite)
     setLost([])
     say('Puzzle restarted.')
@@ -126,6 +132,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   }
   function countArea(count: number) {
     if (count === area(pos).black) {
+      focusBoard()
       finish(result!, at!)
       return
     }
@@ -145,7 +152,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       return
     }
     tell('Try one of the two red dots inside Black’s wall. Could White place a stone there and survive?')
-    help(true)
+    if (pos.cells[i] === '.') help(true)
   }
   function watchCapture() {
     focusBoard()
@@ -168,14 +175,14 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       return
     }
     if (testEye) return probe(i)
-    mark(undefined)
+    show(ready)
     const move = attempt(base, s, i)
     const point = coord(base, i)
     if (!move.ok) {
-      if (base.cells[i] === '.' || opening) help(true)
+      if (!opening && base.cells[i] === '.') help(true)
       tell(move.note)
       say(point + '.')
-      if (!move.illegal) {
+      if (!move.illegal && !quiz) {
         show({ phase: 'retry', result: move, at: i })
         sound(progress.sound)
       }
@@ -199,6 +206,18 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       finish(move, i)
     }
   }
+  function tryAgain() {
+    focusBoard()
+    tell('')
+    say('Back to the position before your move.')
+    show(ready)
+  }
+  function toggleHint() {
+    if (!opening) help(true)
+    tell('')
+    say('')
+    show(hinting ? ready : { phase: 'hint' })
+  }
   function demonstrate() {
     showBefore(false)
     if (demo) {
@@ -208,8 +227,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       return
     }
     const point = answers(base, s)[0]
-    mark(undefined)
-    help(true)
+    if (!opening) help(true)
     tell('')
     show({ phase: 'demo', at: point, result: attempt(base, s, point) })
     say((quiz ? 'Selected ' : 'Black at ') + coord(base, point) + '.')
@@ -242,14 +260,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       const timer = window.setTimeout(() => autoReply(), 720)
       return () => window.clearTimeout(timer)
     }
-    if (phase === 'retry') {
-      const timer = window.setTimeout(() => {
-        mark({ at: at!, marks: result!.marks })
-        show(ready)
-      }, 820)
-      return () => window.clearTimeout(timer)
-    }
-  }, [phase, firstLesson, result, at])
+  }, [phase, firstLesson])
 
   function instructions() {
     const title = s.title
@@ -314,16 +325,15 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       }
     }
     return {
-      status:
-        phase === 'retry'
-          ? 'Try again'
-          : opening
-            ? 'Look first'
-            : quiz
-              ? 'Find the point'
-              : 'Black to play',
+      status: retry
+        ? 'Your attempt'
+        : opening
+          ? 'Look first'
+          : quiz
+            ? 'Find the point'
+            : 'Black to play',
       title,
-      body: message || (review && s.recall) || s.prompt,
+      body: hinting ? s.hint : message || (review && s.recall) || s.prompt,
     }
   }
   const { status, title, body } = instructions()
@@ -354,9 +364,8 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           last={lastMove}
           coordinates={progress.coordinates}
           marks={marks}
-          focus={preCapture ? taken : unmarked ? [] : focus}
+          focus={preCapture ? taken : unmarked || retry ? [] : focus}
           target={target}
-          miss={trace?.at}
           removed={before || intro ? [] : (result?.captured ?? lost)}
           quiz={quiz || testEye || intro}
           picked={view === 'result' ? (quiz ? at : testedEye) : undefined}
@@ -421,7 +430,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
         </div>
         <div className="copy" aria-live="polite" aria-atomic>
           <Heading text={title} />
-          <p className={phase === 'retry' ? 'retry-text' : ''}>{body}</p>
+          <p className={retry ? 'retry-text' : ''}>{body}</p>
           <span className="sr">
             {!before && spoken}{' '}
             {target !== undefined ? 'Suggested move ' + coord(base, target) + '.' : ''}
@@ -460,14 +469,13 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           <div className="actions single">
             <button
               className="secondary"
+              aria-pressed={message === eyeHint}
               onClick={() => {
                 help(true)
-                tell(
-                  'A move must capture or leave a liberty. Tap a red dot. Would Black still have a liberty in the other eye?',
-                )
+                tell(message === eyeHint ? '' : eyeHint)
               }}
             >
-              <Lightbulb /> Hint
+              <Lightbulb /> {message === eyeHint ? 'Hide hint' : 'Hint'}
             </button>
           </div>
         ) : check === 'area' ? (
@@ -482,22 +490,23 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           <div className="actions">
             <button
               className="secondary"
-              aria-pressed={message === s.hint}
-              disabled={frozen}
-              onClick={() => {
-                mark(undefined)
-                tell(message === s.hint ? '' : s.hint)
-                help(true)
-                say('')
-              }}
+              aria-pressed={hinting}
+              disabled={frozen && !retry}
+              onClick={toggleHint}
             >
               <Lightbulb className="bulb" />
-              {message === s.hint ? 'Hide hint' : 'Hint'}
+              {hinting ? 'Hide hint' : 'Hint'}
             </button>
-            <button className="primary" disabled={frozen} onClick={demonstrate}>
-              <Play fill="currentColor" size={18} />
-              Show me
-            </button>
+            {retry ? (
+              <button className="primary" onClick={tryAgain}>
+                <RotateCcw /> Try again
+              </button>
+            ) : (
+              <button className="primary" disabled={frozen} onClick={demonstrate}>
+                <Play fill="currentColor" size={18} />
+                Show me
+              </button>
+            )}
           </div>
         )}
       </Coach>

@@ -8,11 +8,12 @@ Learn the board game Go with Mochi. Start on an empty 5×5 board. Place your fir
 
 - **Learn** opens 34 puzzles across eight lessons. Tap or click a crossing to play. Use the arrow keys and Enter or Space on a keyboard.
 - **Hint** gives a clue. **Show me** demonstrates a move. Choose **Try it** when you’re ready to return to the same position and try for yourself.
-- Each new lesson starts with a short question about the position. Identify a group, predict an escape or find the wall around your territory. These selections leave the stones in place. Review skips these questions and the opening markings.
+- Each new lesson starts with a short question about the position. Identify a group, predict an escape or find the wall around your territory. These warm-ups leave stones and progress unchanged. Mistakes, hints and examples during a warm-up never add a puzzle to review.
+- If a move misses the goal, inspect what happened for as long as you like. **Try again** takes back just that move. **Hint** returns to the same position with a clue.
 - **See before** and **See after** let you compare positions and explanations. In later lessons, take your time reading a threat, then choose **Watch White** to see the reply.
 - Test whether White can play inside a pair of eyes and count Black’s area before finishing the scoring lesson.
 - **Practice** offers 5×5, 7×7 and 9×9 boards against a simple computer opponent or a friend sharing the device.
-- **Progress** keeps track of completed puzzles and practice results. Solve assisted puzzles again without help to clear them from review.
+- **Progress** keeps track of completed puzzles and practice results. Review skips the warm-ups and opening markings. Solve assisted puzzles again without help to clear them from review.
 
 Go Grove follows the system’s light or dark appearance, even during a game. Progress and settings live in this browser’s local storage. Reloading resumes the course at a puzzle boundary. Practice games last until you leave the game or reload. There are no accounts, tracking scripts or server-side game services.
 

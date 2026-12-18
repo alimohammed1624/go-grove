@@ -253,6 +253,22 @@ test('shown liberties are distinct and belong to the indicated groups', () => {
   ])
 })
 
+test('capture feedback distinguishes giving atari from capturing', () => {
+  for (const [id, point] of [
+    [6, 'D3'],
+    [13, 'D6'],
+    [18, 'E7'],
+  ] as const) {
+    let pos = initial(course[id])
+    if (id === 18) pos = move(move(pos, 'G6').pos, 'F7', 'W').pos
+    const m = attempt(pos, course[id].steps.at(-1)!, index(pos, point))
+    assert.ok(!m.ok)
+    assert.match(m.note, /atari/)
+    assert.equal(m.marks.length, 1)
+    assert.equal(m.captured.length, 0)
+  }
+})
+
 // Independently enumerated goal fixtures catch both unintended extra answers
 // and legal alternatives that an overly specific validator might reject.
 const expected = [
@@ -301,7 +317,11 @@ course.forEach((puzzle, id) => {
       for (const [i, v] of [...p.cells].entries()) {
         if (v !== '.') assert.ok(chain(p, i).liberties.length, 'dead stone on ' + coord(p, i))
         const m = attempt(p, s, i)
-        if (!m.ok) assert.ok(m.note, 'missing feedback for ' + coord(p, i))
+        if (!m.ok) {
+          assert.ok(m.note, 'missing feedback for ' + coord(p, i))
+          assert.notEqual(m.note, s.hint, 'wrong move reveals the hint for ' + s.title)
+          for (const dot of m.marks) assert.equal(m.pos.cells[dot], '.')
+        }
       }
       const accepted = answers(p, s)
       const fixture = expected[id]

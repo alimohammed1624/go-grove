@@ -41,6 +41,7 @@ export function annotations(pos: Position, step: Step, view: View, selection?: n
       dots = chain(pos, selection).liberties
     }
     if (view === 'before') {
+      if (goal.kind === 'play' && step.after) dots = libertyDots(pos, step.after)
       if (goal.kind === 'atari') dots = libertyDots(pos, goal.targets.join(' '))
       if (goal.kind === 'save') dots = libertyDots(pos, goal.target)
       if (goal.kind === 'connect') focus = [index(pos, goal.a), index(pos, goal.b)]
