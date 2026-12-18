@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -103,6 +103,13 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   // Show how a move changes area. Only reveal a quiz answer after selection.
   const showingArea = s.revealArea && (view === 'result' || (before && !quiz))
   const frozen = !playable && !testEye && !intro
+  const exampleAction = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (saved) focusBoard()
+  }, [saved])
+  useEffect(() => {
+    if (demo) exampleAction.current?.focus({ preventScroll: true })
+  }, [demo])
   useEffect(() => {
     if (review) return
     const started = helped || inspected !== undefined || moves.length > 0
@@ -148,7 +155,6 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       return
     }
     tell('Try one of the two red dots inside Black’s wall. Could White place a stone there and survive?')
-    if (pos.cells[i] === '.') help(true)
   }
   function watchCapture() {
     focusBoard()
@@ -454,6 +460,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
         ) : intro || replyPending || demo ? (
           <div className="actions single">
             <button
+              ref={exampleAction}
               className="primary"
               onClick={intro ? watchCapture : demo ? demonstrate : advanceWhite}
             >

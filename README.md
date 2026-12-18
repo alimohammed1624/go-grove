@@ -11,7 +11,7 @@ Learn the board game Go with Mochi. Start on an empty 5×5 board. Place your fir
 - Each new lesson starts with a short question about the position. Identify a group, predict an escape or find the wall around your territory. These warm-ups leave stones and progress unchanged. Mistakes, hints and examples during a warm-up never add a puzzle to review.
 - If a move misses the goal, inspect what happened for as long as you like. **Try again** takes back just that move. **Hint** returns to the same position with a clue.
 - **See before** and **See after** let you compare positions and explanations. In later lessons, take your time reading a threat, then choose **Watch White** to see the reply.
-- Test whether White can play inside a pair of eyes and count Black’s area before finishing the scoring lesson.
+- Test whether White can play inside a pair of eyes. Tapping outside the eyes during this experiment gives a reminder without adding the puzzle to review. In the scoring lesson, count Black’s stones and territory yourself.
 - **Practice** offers 5×5, 7×7 and 9×9 boards against a simple computer opponent or a friend sharing the device.
 - **Progress** keeps track of completed puzzles and practice results. Review skips the warm-ups and opening markings. Solve assisted puzzles again without help to clear them from review.
 

@@ -340,6 +340,7 @@ test('warm-up help does not count against an independent solve', async ({ page }
     const guides = page.locator('.target, .liberty, .highlighted, .picked')
     await expect(guides).toHaveCount(0)
     await playAt(page, id === 5 ? 'B6' : 'A5')
+    if (id === 5) await expect(page.locator('.copy p')).toContainText('stands alone')
     await button(page, 'Hint').click()
     await button(page, 'Show me').click()
     await button(page, 'Try it').click()
@@ -351,11 +352,101 @@ test('warm-up help does not count against an independent solve', async ({ page }
         await button(page, 'Watch White').click()
         await playAt(page, next)
       }
-    if (id === 26) await playAt(page, 'C1')
+    if (id === 26) {
+      await playAt(page, 'G7')
+      await expect(page.locator('.copy p')).toContainText('two red dots')
+      await playAt(page, 'C1')
+    }
     if (id === 30) await button(page, '10').click()
     await expect(page.locator('.copy p')).toHaveText(course[id].success)
     expect((await saved(page)).review).toEqual([])
   }
+})
+
+test('keyboard focus follows the example, restored board, and White’s reply', async ({ page }) => {
+  await open(page)
+  const cursor = page.locator('.crossing[tabindex="0"]')
+  const key = (name: string) => page.keyboard.press(name)
+  const example = async () => {
+    await button(page, 'Show me').focus()
+    await key('Enter')
+    await expect(button(page, 'Try it')).toBeFocused()
+    await key('Space')
+    await expect(cursor).toBeFocused()
+  }
+  await example()
+  await selectPuzzle(page, 23)
+  await example()
+  for (const k of ['ArrowRight', 'ArrowRight', 'ArrowUp', 'Enter']) await key(k)
+  await expect(page.locator('h1')).toHaveText('Read ahead')
+  await page.reload()
+  await expect(cursor).toBeFocused()
+  await example()
+  for (const k of ['ArrowUp', 'ArrowUp', 'ArrowRight', 'Space']) await key(k)
+  await expect(point(page, 'E6')).toHaveAccessibleName(/black stone/)
+  await button(page, 'Watch White').focus()
+  await key('Enter')
+  await expect(point(page, 'E6')).toBeFocused()
+  await page.reload()
+  await expect(page.locator('h1')).toHaveText('Turn the corner')
+  await expect(cursor).toBeFocused()
+  await example()
+  await key('End')
+  await key('ArrowUp')
+  await expect(point(page, 'G5')).toBeFocused()
+  await key('Enter')
+  await expect(button(page, 'Watch White')).toBeVisible()
+})
+
+test('alternative moves teach extension, eye shape and the cost of playing in territory', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await open(page)
+  const copy = page.locator('.copy p')
+  const dots = page.locator('.liberty')
+  await selectPuzzle(page, 13)
+  const target = (await point(page, 'D3').boundingBox())!
+  expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(32)
+  await playAt(page, 'D3')
+  await expect(copy).toContainText('four liberties')
+  await expect(dots).toHaveCount(4)
+  await expect(point(page, 'F4')).toHaveAccessibleName('F4, empty')
+  await fits(page)
+  await button(page, 'Try again').click()
+  await playAt(page, 'F4')
+  await expect(dots).toHaveCount(2)
+  for (const [id, end, correct, note] of [
+    [26, 'C1', 'B1', 'only one eye'],
+    [27, 'G7', 'G6', 'only one eye'],
+    [28, 'A1', 'B1', 'capture your stone'],
+  ] as const) {
+    await selectPuzzle(page, id)
+    if (id === 26) await playAt(page, 'A1')
+    await playAt(page, 'A7')
+    await expect(dots).toHaveCount(3)
+    await button(page, 'Try again').click()
+    await playAt(page, end)
+    await expect(copy).toContainText(note)
+    await expect(dots).toHaveCount(2)
+    await fits(page)
+    await button(page, 'Try again').click()
+    await playAt(page, correct)
+    await expect(dots).toHaveCount(2)
+  }
+  await selectPuzzle(page, 33)
+  await playAt(page, 'A3')
+  await expect(copy).toContainText('still has 12')
+  await button(page, 'Try again').click()
+  await playAt(page, 'E3')
+  await expect(copy).toContainText('Finish captures before counting')
+  await expect(page.locator('.territory')).toHaveCount(0)
+  await fits(page)
+  await button(page, 'Try again').click()
+  await playAt(page, 'C3')
+  await expect(copy).toContainText('13 to 12½')
+  await expect(page.locator('.territory')).toHaveCount(10)
+  await fits(page)
 })
 
 test('retry keeps the actual move and liberty counts together until the player rewinds', async ({

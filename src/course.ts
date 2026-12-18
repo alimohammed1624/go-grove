@@ -24,6 +24,7 @@ export type Step = {
   after?: string
   check?: 'eyes' | 'area'
   explain?: string
+  alternative?: { points: string[]; note: string }
   revealArea?: boolean
 }
 export type Puzzle = {
@@ -46,6 +47,7 @@ const atari = (target: string, leave?: string): Goal => ({
 })
 const inspect = (points: string): Goal => ({ kind: 'inspect', points: points.split(' ') })
 const place = (...points: string[]): Goal => ({ kind: 'play', points })
+const filledEnd = 'You filled one end. The two remaining points still touch, so they form only one eye.'
 const step = (
   title: string,
   prompt: string,
@@ -191,6 +193,10 @@ export const lessons: Lesson[] = [
       inspect('D4 E4'),
       {
         explain: 'Look for two white stones next to each other on the same line. Tap either one.',
+        alternative: {
+          points: ['B6'],
+          note: 'That white stone stands alone. Look for two white stones touching along a line. Tap either one.',
+        },
         demo: 'These two white stones touch directly. Even if one has no open sides of its own, the pair shares its liberties.',
         show: { stones: 'D4 E4' },
       },
@@ -349,6 +355,10 @@ export const lessons: Lesson[] = [
           capture(),
           {
             explain: 'The outlined attacker can be captured to free Black.',
+            alternative: {
+              points: ['D3'],
+              note: 'Extending works! Black now has four liberties. This time, try escaping by capturing an attacker.',
+            },
             before:
               'Black’s only liberty is below the center stone. Removing a white neighbor would open another one.',
             after: 'D4',
@@ -587,12 +597,12 @@ export const lessons: Lesson[] = [
     name: 'The ladder',
     opening: step(
       'Predict the reply',
-      'A ladder is a chase made of repeated ataris. First predict White’s escape. Tap the liberty to White’s right.',
-      'The two dots are White’s liberties. Choose where you want White to run, before placing Black.',
+      'A ladder is a chase made of repeated ataris. If Black blocks the exit above White, where must White run? Tap that point.',
+      'The dots mark White’s two liberties. Imagine Black filling the upper one. Which exit stays open?',
       inspect('F5'),
       {
         explain:
-          'First choose White’s path. The point above would send White up. Which dot leads right?',
+          'Imagine a black stone on the upper red dot. Tap the liberty White could still use to escape.',
         demo: 'The right exit leads toward the edge. To make White run there, Black will close the other exit.',
         show: { liberties: 'E5' },
       },
@@ -719,7 +729,7 @@ export const lessons: Lesson[] = [
     name: 'Two eyes',
     opening: step(
       'Inside the group',
-      'An empty space enclosed by a group is called an eye. Black has no liberties outside its wall. Tap inside the eye.',
+      'An eye is a space enclosed by one group. Black has no outside liberties. Tap any empty point inside Black’s eye.',
       'The bottom edge helps Black enclose three empty crossings. Choose any of them.',
       inspect('A1 B1 C1'),
       {
@@ -736,11 +746,13 @@ export const lessons: Lesson[] = [
         'Black keeps a liberty in the other eye. A white stone here would have no liberties and capture nothing. That’s self-capture.',
         step(
           'Make two eyes',
-          'White could play inside this big eye. Use one stone to split the three marked points into two small eyes.',
+          'The three red dots form one eye. White can play inside it. Use one black stone to split the space into two eyes.',
           'Play in the middle of the three empty bottom points.',
           place('B1'),
           {
-            explain: 'The two ends of the space must each stay empty. Put a stone between them.',
+            explain:
+              'The three red dots still form one connected space. How can you separate the two ends?',
+            alternative: { points: ['A1', 'C1'], note: filledEnd },
             before:
               'These three liberties touch. White could play in this open space. A stone in the middle would split it.',
             demo: 'Black now has two separate eyes. If White tried to fill one, the other would still keep Black alive.',
@@ -765,6 +777,7 @@ export const lessons: Lesson[] = [
               'There is just one connected space along the right edge. The middle point separates the two ends.',
             after: 'F5',
             explain: 'The space is still connected. Separate the upper and lower ends to make two eyes.',
+            alternative: { points: ['G5', 'G7'], note: filledEnd },
           },
         ),
       ),
@@ -780,6 +793,10 @@ export const lessons: Lesson[] = [
           {
             reply: 'A1',
             explain: 'White could still divide this space into two eyes. Which point would White need?',
+            alternative: {
+              points: ['A1', 'C1'],
+              note: 'White can play in the middle to capture your stone and make two eyes. How could you prevent that?',
+            },
             before:
               'The middle crossing would split White’s space into two eyes. It is also the point Black needs.',
             after: 'A2',
@@ -895,13 +912,17 @@ export const lessons: Lesson[] = [
           'If both pass, count stones and territory. Black has 8 + 5. White has 7 + 5 and a ½-point bonus. Black wins 13 to 12½!',
           step(
             'Win by half a point',
-            'Each side has 12 points of area. White gets ½ extra for going second. Play on the last neutral point to win.',
+            'Each side has 12 points of area. White gets ½ extra for going second. Take the last neutral point to win by ½.',
             'Playing inside your territory just replaces a point. Look between the two colors.',
             place('C3'),
             {
               revealArea: true,
               explain:
-                'The last neutral point is still open. Try adding a stone where neither side scores yet.',
+                'That stone replaces a point of your own territory. Black still has 12. Try a neutral point.',
+              alternative: {
+                points: ['E1', 'E2', 'E3', 'E4', 'E5'],
+                note: 'That starts a fight in White’s territory. Finish captures before counting. Try the neutral point instead.',
+              },
               before:
                 'Black and White each have seven stones and five enclosed points. White’s half-point bonus breaks the tie.',
             },
@@ -943,14 +964,23 @@ const qty = (n: number) => (n === 1 ? '1 liberty' : n + ' liberties')
 export function attempt(p: Position, s: Step, at: number): Attempt {
   const goal = s.goal
   const move = play(p, at, 'B')
-  const feedback = (ok: boolean, note = '', marks: number[] = [], illegal = false): Attempt => ({
-    ok,
-    note,
-    marks,
-    illegal,
-    pos: move.ok && !isQuiz(s) ? move.pos : p,
-    captured: move.ok && !isQuiz(s) ? move.captured : [],
-  })
+  const feedback = (ok: boolean, note = '', marks: number[] = [], illegal = false): Attempt => {
+    // A useful alternative can miss the lesson's goal. Explain what it did
+    // and count liberties on the attempted board, leaving validation alone.
+    const alternative = !ok && s.alternative?.points.includes(coord(p, at)) ? s.alternative : undefined
+    const placed = move.ok && !isQuiz(s) ? move : undefined
+    if (!ok && placed && s.after && (alternative || goal.kind === 'play')) {
+      marks = chain(placed.pos, index(p, s.after)).liberties
+    }
+    return {
+      ok,
+      note: ok ? '' : (alternative?.note ?? note),
+      marks,
+      illegal,
+      pos: placed?.pos ?? p,
+      captured: placed?.captured ?? [],
+    }
+  }
   if (goal.kind === 'inspect') {
     const found = goal.points.includes(coord(p, at))
     if (!found && goal.countLiberties && p.cells[at] === 'W') {

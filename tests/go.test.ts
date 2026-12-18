@@ -270,6 +270,57 @@ test('capture feedback distinguishes giving atari from capturing', () => {
   }
 })
 
+test('alternative moves explain a real escape and show the space left inside an eye', () => {
+  const opening = lessons[1].opening!
+  const board = initial(course[5])
+  const lone = attempt(board, opening, index(board, 'B6'))
+  assert.match(lone.note, /stands alone/)
+  assert.equal(lone.pos, board)
+  for (const [id, points, expected, message] of [
+    [13, 'D3', 'C3 D2 E2 F3', /four liberties/],
+    [26, 'G7', 'A1 B1 C1', /connected space/],
+    [26, 'A1 C1', 'A1 B1 C1', /one eye/],
+    [27, 'A7', 'G5 G6 G7', /still connected/],
+    [27, 'G5 G7', 'G5 G6 G7', /one eye/],
+    [28, 'A1 C1', 'A1 B1 C1', /capture your stone/],
+  ] as const) {
+    const p = initial(course[id])
+    for (const point of points.split(' ')) {
+      const at = index(p, point)
+      const m = attempt(p, course[id].steps[0], at)
+      assert.equal(m.ok, false)
+      assert.equal(m.pos.cells[at], 'B')
+      assert.match(m.note, message)
+      assert.deepEqual(
+        m.marks.map((i) => coord(p, i)).sort(),
+        expected.split(' ').filter((v) => v !== point),
+      )
+      if (id === 28) assert.deepEqual(move(m.pos, 'B1', 'W').captured, [at])
+    }
+  }
+})
+
+test('the last neutral point adds one settled point and distinguishes both kinds of territory', () => {
+  const p = initial(course[33])
+  const s = course[33].steps[0]
+  assert.equal(area(p).black, 12)
+  for (const [at, cell] of [...p.cells].entries()) {
+    if (cell !== '.') continue
+    const owner = area(p).owners[at]
+    const m = attempt(p, s, at)
+    assert.equal(m.ok, owner === '.')
+    if (owner === 'W') {
+      assert.match(m.note, /fight.*before counting/)
+      assert.ok(area(m.pos).owners.includes('.'))
+    } else {
+      assert.equal(area(m.pos).black, owner === 'B' ? 12 : 13)
+      assert.equal(area(m.pos).white, 12)
+      if (owner === 'B') assert.match(m.note, /still has 12/)
+      else assert.ok(!area(m.pos).owners.includes('.'))
+    }
+  }
+})
+
 // Independently enumerated goal fixtures catch both unintended extra answers
 // and legal alternatives that an overly specific validator might reject.
 const expected = [
@@ -330,7 +381,12 @@ course.forEach((puzzle, id) => {
         for (const [i, v] of [...p.cells].entries()) {
           if (v !== '.' || accepted.includes(i)) continue
           const m = attempt(p, s, i)
-          assert.deepEqual(m.marks, [], 'capture misses must leave the answer unmarked')
+          assert.ok(!m.marks.some((dot) => accepted.includes(dot)), 'leave the capture answer unmarked')
+          if (m.marks.length) {
+            assert.ok(s.after)
+            assert.equal(m.pos.cells[index(p, s.after)], 'B')
+            assert.deepEqual(m.marks, chain(m.pos, index(p, s.after)).liberties)
+          }
           if (m.focus) assert.deepEqual(m.focus, targets, 'only outline the intended capture')
         }
       }
