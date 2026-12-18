@@ -143,9 +143,12 @@ test('a suggested snapback can start from either point', () => {
     ['B1', 'A1'],
   ]) {
     assert.equal(replyTo(s, pos, index(pos, first)), defense)
-    const reply = move(move(pos, first).pos, defense, 'W')
+    const offer = move(pos, first).pos
+    const reply = move(offer, defense, 'W')
     assert.equal(reply.captured.length, 1)
-    assert.equal(move(reply.pos, first).captured.length, 5)
+    const take = move(reply.pos, first)
+    assert.equal(take.captured.length, 5)
+    assert.notEqual(take.pos.cells, offer.cells)
   }
 })
 

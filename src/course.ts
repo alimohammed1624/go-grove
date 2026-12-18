@@ -564,7 +564,7 @@ export const lessons: Lesson[] = [
       puzzle(
         'A3 B3 C3 D2 D1',
         'A2 B2 C2 C1',
-        'That’s a snapback. You gave up one stone for five. This capture changes the board, so ko doesn’t prevent it.',
+        'That’s a snapback. Taking five for one doesn’t repeat the position before White’s move, so ko allows it.',
         step(
           'Set a snapback',
           'A snapback trades one stone for a larger group. Offer a black stone on either open point inside the corner group.',
