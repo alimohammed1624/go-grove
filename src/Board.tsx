@@ -38,8 +38,6 @@ export function Board({
 }: BoardProps) {
   const { size, cells } = pos
   const [cursor, setCursor] = useState(Math.floor(cells.length / 2))
-  const padding = coordinates ? 0.21 : 0.094
-  const square = 100 / (size + 2 * padding)
   const units = Array.from({ length: size }, (_, i) => i)
   const end = size - 1
   const dotIndices = size === 9 ? [2, 6] : [1, size - 2]
@@ -61,10 +59,8 @@ export function Board({
 
   return (
     <div
-      className="board"
-      style={
-        { '--size': size, '--pad': padding * square + '%', '--step': square + '%' } as CSSProperties
-      }
+      className={coordinates ? 'board coordinates' : 'board'}
+      style={{ '--size': size } as CSSProperties}
     >
       <div className="lines" aria-hidden>
         <svg viewBox={`0 0 ${end} ${end}`}>
@@ -97,7 +93,7 @@ export function Board({
               const i = y * size + x
               const point = coord(pos, i)
               const value = cells[i]
-              const star = i === mid || (size > 5 && dotIndices.includes(x) && dotIndices.includes(y))
+              const star = size > 5 && (i === mid || (dotIndices.includes(x) && dotIndices.includes(y)))
               const isLiberty = marks?.includes(i)
               const label = [
                 point,
@@ -105,7 +101,7 @@ export function Board({
                 target === i ? 'suggested move' : '',
                 picked === i ? 'selected' : '',
                 i === last ? 'last move' : '',
-                isLiberty ? 'liberty' : '',
+                isLiberty ? 'liberty, red dot' : '',
                 value === '.' && owners
                   ? owners[i] === 'B'
                     ? 'Black territory'

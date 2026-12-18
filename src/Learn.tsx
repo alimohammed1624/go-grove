@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  ArrowLeftRight,
   ArrowRight,
   Check,
   ChevronDown,
@@ -41,8 +42,10 @@ interface Props {
 type Display = { phase: Phase; result?: Attempt; at?: number }
 const ready: Display = { phase: 'ready' }
 export function Learn({ id, progress, select, solve, map, practice, overview, review }: Props) {
-  const puzzle = course[id]
-  const lesson = lessons[puzzle.chapter]
+  const entry = course[id]
+  const puzzle = review && entry.review ? entry.review : entry
+  const lesson = lessons[entry.chapter]
+  const firstLesson = entry.chapter === 0
   const [base, setBase] = useState<Position>(() => initial(puzzle))
   const [turn, setTurn] = useState(0)
   const s = puzzle.steps[turn]
@@ -55,31 +58,35 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
   const [trace, mark] = useState<{ at: number; marks: number[] }>()
   const [helped, help] = useState(false)
   const [spoken, say] = useState('')
+  const [before, showBefore] = useState(false)
   const quiz = isQuiz(s)
   const won = phase === 'won'
   const frozen = phase !== 'ready'
   const [alreadySolved, setAlreadySolved] = useState(progress.solved.includes(id))
   const destination = nextPuzzle(id, progress.solved)
-  const nextLesson = course[destination].chapter !== puzzle.chapter
+  const nextLesson = course[destination].chapter !== entry.chapter
   const finishedLesson = !alreadySolved && nextLesson
   const end = progress.solved.length === course.length && (!alreadySolved || id === course.length - 1)
   const intro = phase === 'intro'
-  const pos = intro ? { cells: base.previous!, size: base.size } : (result?.pos ?? base)
+  const compare = firstLesson && won && !!result?.captured.length
+  const demoPaused = firstLesson && phase === 'demo'
+  const pos = intro ? { cells: base.previous!, size: base.size } : before ? base : (result?.pos ?? base)
   const last = lastWhite ? index(base, lastWhite) : undefined
-  const lastMove = intro ? undefined : at !== undefined && !quiz ? at : last
-  const unassisted = s.guide && (review || alreadySolved)
-  const prompt = unassisted
-    ? 'Capture the white stone in the center by filling its last liberty.'
-    : s.prompt
-  const showProgress = phase === 'ready' && s.guide && !unassisted
-  const target = showProgress ? answers(base, s)[0] : undefined
+  const lastMove = intro || before ? undefined : at !== undefined && !quiz ? at : last
+  const target = phase === 'ready' && s.guide ? answers(base, s)[0] : undefined
   const goal = s.goal
   let marks = result?.marks ?? trace?.marks
+  if (goal.kind === 'surround') {
+    const center = index(pos, goal.target)
+    marks = pos.cells[center] === 'W' ? chain(pos, center).liberties : []
+  }
+  if (before) marks = [at!]
   if (won && goal.kind === 'atari')
     marks = goal.targets.flatMap((point) => chain(pos, index(pos, point)).liberties)
   if (won && goal.kind === 'save') marks = chain(pos, index(pos, goal.target)).liberties
 
   function reset() {
+    showBefore(false)
     setBase(initial(puzzle))
     setTurn(0)
     show(start)
@@ -125,6 +132,11 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
     }
   }
   function demonstrate() {
+    if (demoPaused) {
+      show(ready)
+      say('Your turn.')
+      return
+    }
     const point = answers(base, s)[0]
     mark(undefined)
     help(true)
@@ -152,7 +164,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       }, 1050)
       return () => window.clearTimeout(timer)
     }
-    if (!result || phase === 'won') return
+    if (!result || phase === 'won' || demoPaused) return
     const timer = window.setTimeout(
       () => {
         if (phase === 'reply' && s.reply) {
@@ -178,38 +190,58 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
       phase === 'demo' ? 2150 : phase === 'retry' ? 820 : 720,
     )
     return () => window.clearTimeout(timer)
-  }, [phase, result, s, turn, progress.sound, at, base, lastWhite])
+  }, [phase, result, s, turn, progress.sound, at, base, lastWhite, demoPaused])
 
-  const status = intro
-    ? 'Watch White'
-    : won
-      ? 'Puzzle solved'
-      : phase === 'reply'
-        ? 'White replies…'
-        : phase === 'demo'
-          ? 'Watch Mochi'
-          : phase === 'retry'
-            ? 'Try again'
-            : quiz
-              ? 'Find the point'
-              : 'Black to play'
-  const title = !won
-    ? s.title
-    : end && !review
-      ? 'Course complete!'
-      : finishedLesson && !review
-        ? 'Lesson complete!'
-        : 'Nicely played!'
+  function instructions() {
+    if (before) {
+      return {
+        status: 'Before your move',
+        title: 'One liberty left',
+        body: 'The red dot marks the last empty crossing beside the white stone. That one liberty keeps it on the board.',
+      }
+    }
+    if (won) {
+      let title = goal.kind === 'surround' ? 'You captured it!' : 'Nicely played!'
+      if (!review && finishedLesson) title = 'Lesson complete!'
+      if (!review && end) title = 'Course complete!'
+      return {
+        status: compare ? '1 capture' : 'Puzzle solved',
+        title,
+        body: puzzle.success,
+      }
+    }
+    const title = s.title
+    if (intro) {
+      return {
+        status: 'Watch White',
+        title,
+        body: 'Watch White capture one black stone. Remember where that stone was.',
+      }
+    }
+    if (phase === 'demo') {
+      const point = coord(base, at!)
+      return {
+        status: demoPaused ? 'Example move' : 'Watch Mochi',
+        title,
+        body: demoPaused
+          ? (s.demo ??
+            'Black played at ' +
+              point +
+              ' and filled the last liberty. The white stone came off the board.')
+          : 'Watch ' + point + '. ' + s.hint,
+      }
+    }
+    if (phase === 'reply') {
+      return { status: 'White replies…', title, body: 'Good move! Watch how White responds.' }
+    }
+    return {
+      status: phase === 'retry' ? 'Try again' : quiz ? 'Find the point' : 'Black to play',
+      title,
+      body: message || s.prompt,
+    }
+  }
+  const { status, title, body } = instructions()
   const reviewNext = progress.review.find((other) => other !== id)
-  const body = intro
-    ? 'Watch White capture one black stone. Remember where that stone was.'
-    : won
-      ? puzzle.success
-      : phase === 'demo'
-        ? 'Watch ' + coord(base, at!) + '. ' + s.hint
-        : phase === 'reply'
-          ? 'Good move! Watch how White responds.'
-          : message || prompt
   const next = review
     ? reviewNext === undefined
       ? overview
@@ -238,7 +270,7 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           marks={marks}
           target={target}
           miss={trace?.at}
-          removed={result?.captured ?? lost}
+          removed={before ? [] : (result?.captured ?? lost)}
           quiz={quiz}
           picked={quiz && phase !== 'retry' ? at : undefined}
           frozen={frozen}
@@ -247,18 +279,25 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
         <Status
           color={intro || phase === 'reply' ? 'W' : !won && !quiz ? 'B' : undefined}
           tools={
-            <button
-              className="status-tool"
-              aria-label="Restart puzzle"
-              title="Restart puzzle"
-              onClick={reset}
-            >
-              <RotateCcw size={17} />
-              Restart
-            </button>
+            compare ? (
+              <button className="status-tool" onClick={() => showBefore(!before)}>
+                <ArrowLeftRight size={17} />
+                {before ? 'See after' : 'See before'}
+              </button>
+            ) : (
+              <button
+                className="status-tool"
+                aria-label="Restart puzzle"
+                title="Restart puzzle"
+                onClick={reset}
+              >
+                <RotateCcw size={17} />
+                Restart
+              </button>
+            )
           }
         >
-          {won ? <Check /> : quiz && !intro ? <CircleHelp size={20} /> : null}
+          {won && !before ? <Check /> : quiz && !intro ? <CircleHelp size={20} /> : null}
           {status}
         </Status>
       </div>
@@ -267,23 +306,23 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           <button
             className="chapter"
             onClick={map}
-            aria-label={'Lesson ' + (puzzle.chapter + 1) + ', choose a lesson'}
+            aria-label={'Lesson ' + (entry.chapter + 1) + ', choose a lesson'}
           >
             <Layers2 size={18} />
-            Lesson {String(puzzle.chapter + 1).padStart(2, '0')}
+            Lesson {String(entry.chapter + 1).padStart(2, '0')}
             <ChevronDown size={16} />
           </button>
           <span>
-            {review ? 'Review' : 'Puzzle ' + (puzzle.number + 1) + ' of ' + lesson.puzzles.length}
+            {review ? 'Review' : 'Puzzle ' + (entry.number + 1) + ' of ' + lesson.puzzles.length}
           </span>
         </div>
         <div className="meter" aria-hidden>
           {lesson.puzzles.map((_, i) => (
             <i
               className={
-                progress.solved.includes(id - puzzle.number + i)
+                progress.solved.includes(id - entry.number + i)
                   ? 'done'
-                  : puzzle.number === i
+                  : entry.number === i
                     ? 'now'
                     : ''
               }
@@ -295,7 +334,11 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
           <Heading text={title} />
           <p className={phase === 'retry' ? 'retry-text' : ''}>{body}</p>
           <span className="sr">
-            {spoken} {target !== undefined ? 'Suggested move ' + coord(base, target) + '.' : ''}
+            {!before && spoken}{' '}
+            {target !== undefined ? 'Suggested move ' + coord(base, target) + '.' : ''}
+            {firstLesson &&
+              !!marks?.length &&
+              'Red dots at ' + marks.map((i) => coord(pos, i)).join(', ') + '.'}
           </span>
         </div>
         {won ? (
@@ -332,8 +375,13 @@ export function Learn({ id, progress, select, solve, map, practice, overview, re
               <Lightbulb className="bulb" />
               {message === s.hint ? 'Hide hint' : 'Hint'}
             </button>
-            <button className="primary" disabled={frozen} onClick={demonstrate}>
-              {phase === 'demo' ? (
+            <button className="primary" disabled={frozen && !demoPaused} onClick={demonstrate}>
+              {demoPaused ? (
+                <>
+                  Try it
+                  <ArrowRight />
+                </>
+              ) : phase === 'demo' ? (
                 <>
                   <Sparkles />
                   Watch

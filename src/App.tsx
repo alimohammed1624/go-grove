@@ -312,8 +312,8 @@ export default function App() {
           <div className="rules">
             <h3>Place a stone</h3>
             <p>
-              Black goes first. Take turns playing on empty crossings. Stones stay where you play them
-              until captured.
+              Black goes first. Players take turns placing one stone where two lines meet. Choose an
+              empty crossing. A stone stays where you put it until someone captures it.
             </p>
             <h3>Look for liberties</h3>
             <p>
@@ -322,8 +322,8 @@ export default function App() {
             </p>
             <h3>Capture</h3>
             <p>
-              Fill the last liberty and the whole group comes off. You can’t leave your own stones
-              without liberties. Capturing first can open space for your stone.
+              Capturing means taking an opposing stone or group off the board. Fill its last liberty to
+              capture it. Your stones need at least one liberty after the capture.
             </p>
             <h3>Ko</h3>
             <p>

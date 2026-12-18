@@ -188,6 +188,8 @@ main {
   width: var(--board);
 }
 .board {
+  --pad: 1.4cqw;
+  --step: calc((100cqw - 2 * var(--pad)) / var(--size));
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -200,6 +202,10 @@ main {
     0 4px 0 var(--edge);
   user-select: none;
   container-type: inline-size;
+}
+/* Leave a gutter for the coordinates even when a stone occupies the edge. */
+.board.coordinates {
+  --pad: clamp(13px, 3.8cqw, 21px);
 }
 .lines {
   position: absolute;
@@ -232,10 +238,10 @@ main {
   transform: translate(-50%, -50%);
 }
 .rank {
-  left: calc(-50cqw / (var(--size) + 0.42) + 0.63cqw);
+  left: calc((var(--step) + var(--pad)) / -2);
 }
 .file {
-  top: calc(100% + 50cqw / (var(--size) + 0.42) - 0.58cqw);
+  top: calc(100% + (var(--step) + var(--pad)) / 2);
 }
 .intersections {
   position: absolute;
@@ -376,9 +382,9 @@ main {
   background: currentColor;
 }
 .liberty {
-  width: 25%;
-  background: var(--white);
-  box-shadow: 0 0 0 0.49cqw #a52510;
+  width: 27%;
+  background: var(--target);
+  box-shadow: 0 0 0 max(1.5px, 0.48cqw) var(--white);
   z-index: 1;
 }
 .picked {

@@ -2,6 +2,7 @@ import { area, chain, coord, errors, index, neighbors, play, setup, type Positio
 
 type Goal =
   | { kind: 'capture'; count: number }
+  | { kind: 'surround'; target: string }
   | { kind: 'save'; target: string; min: number }
   | { kind: 'connect'; a: string; b: string }
   | { kind: 'atari'; targets: string[]; leave?: string }
@@ -15,6 +16,7 @@ export type Step = {
   goal: Goal
   reply?: string | Record<string, string>
   guide?: boolean
+  demo?: string
   explain?: string
   revealArea?: boolean
 }
@@ -25,6 +27,7 @@ export type Puzzle = {
   success: string
   size?: number
   lastWhite?: string
+  review?: Puzzle
 }
 export type Lesson = { name: string; puzzles: Puzzle[] }
 const capture = (count = 1): Goal => ({ kind: 'capture', count })
@@ -54,59 +57,119 @@ export const lessons: Lesson[] = [
   {
     name: 'First captures',
     puzzles: [
-      puzzle(
-        'C4 D5 D3',
-        'B6 D4 F2',
-        'The white stone had no empty crossings left beside it. Those breathing spaces are called liberties.',
-        step(
-          'Your first capture',
-          'Place a black stone on the red ring to capture the white stone in the center.',
-          'Stones go on the crossings. Close the gap to the right of the center stone.',
-          capture(),
-          { guide: true },
+      {
+        size: 5,
+        black: '',
+        white: '',
+        steps: [
+          step(
+            'Your first stone',
+            'In Go, you take turns placing stones where lines cross. Control more of the board to win. You’re Black. Tap the red ring.',
+            'Place one stone just left of the center. It stays where you put it. White plays next.',
+            place('B3'),
+            {
+              guide: true,
+              reply: 'C3',
+              explain:
+                'You can play there in a game. For this example, place your stone on the red ring.',
+              demo: 'The black stone sits where two lines cross. Try placing it there yourself, then watch White reply.',
+            },
+          ),
+          step(
+            'What is a capture?',
+            'Surround a stone to remove it from the board. That’s a capture. Tap one of the three red dots beside White’s stone.',
+            'Your first stone already blocks one side. Add a new black stone on any red dot to block another.',
+            { kind: 'surround', target: 'C3' },
+            {
+              reply: 'E5',
+              demo: 'Your two stones block two sides. The white stone stays on the board because it still has two open sides.',
+            },
+          ),
+          step(
+            'Two liberties',
+            'Each red dot is a liberty, an empty spot one step up, down, left or right from the center stone. Fill either one.',
+            'White played in a corner. Keep surrounding the stone in the middle. Diagonals don’t count.',
+            { kind: 'surround', target: 'C3' },
+            {
+              reply: 'A1',
+              demo: 'Three sides are blocked. The center stone still has one liberty at the red dot, so it stays on the board.',
+            },
+          ),
+          step(
+            'One liberty left',
+            'White played in the corner. Fill the last red dot beside the center stone. Watch what happens to that stone.',
+            'With no liberties left, a stone comes off the board. Play on the empty crossing beside the center stone.',
+            { kind: 'surround', target: 'C3' },
+            {
+              demo: 'The white stone in the middle had no liberties left, so it came off the board. Now try the capture yourself.',
+            },
+          ),
+        ],
+        success:
+          'You blocked all four sides, so White’s stone came off. Keep that spot surrounded until the end to score one point.',
+        // Review tests the capture without asking the player to repeat the guided setup.
+        review: puzzle(
+          'C4 D5 D3',
+          'B6 D4 F2',
+          'The white stone in the center came off the board because you filled its last liberty.',
+          step(
+            'Your first capture',
+            'Capture the white stone in the center by filling its last liberty.',
+            'Look directly above, below, left and right of the center stone. Which side is still open?',
+            capture(),
+          ),
         ),
-      ),
-      puzzle(
-        'B5 C6 D5',
-        'C5 F3',
-        'You filled the last liberty. Only the crossings directly above, below, left and right count.',
-        step(
-          'The last liberty',
-          'An empty crossing beside a stone is a liberty. Find and fill White’s last liberty.',
-          'Look just below the white stone near the top left. Diagonals don’t count.',
-          capture(),
+      },
+      {
+        size: 5,
+        ...puzzle(
+          'C3 D2 E3',
+          'D3',
+          'You filled the last liberty above the stone. Empty diagonal crossings couldn’t keep it on the board.',
+          step(
+            'The last liberty',
+            'Try it without the dots. Which side of the white stone is still open? Play there to take it off the board.',
+            'Follow the lines from the white stone. The crossing directly above it is empty.',
+            capture(),
+          ),
         ),
-      ),
-      puzzle(
-        'F4 G5',
-        'G4 B2',
-        'A stone on the edge starts with only three possible liberties. There’s no way off the board.',
-        step(
-          'Along the edge',
-          'Use the right edge to help you capture a white stone.',
-          'Only three lines lead away from a stone on the edge. Follow the one that’s still open.',
-          capture(),
+      },
+      {
+        size: 5,
+        ...puzzle(
+          'D3 E4',
+          'E3',
+          'You blocked the third side. The edge of the board leaves no space for a fourth liberty.',
+          step(
+            'Along the edge',
+            'On the edge, only three lines lead away from the white stone. Fill its last liberty to capture it.',
+            'Two black stones block the paths up and left. Look just below the white stone.',
+            capture(),
+          ),
         ),
-      ),
-      puzzle(
-        'A2 D4 D5',
-        'A1 E4',
-        'Only two lines leave a corner. Filling both is enough to take a lone stone.',
-        step(
-          'In the corner',
-          'A corner has even fewer exits. Capture the white stone in the corner.',
-          'The path up is blocked. Fill the crossing immediately to the right.',
-          capture(),
+      },
+      {
+        size: 5,
+        ...puzzle(
+          'A2',
+          'A1 D4',
+          'The corner stone had just two neighbors. Blocking both was enough to take it off the board.',
+          step(
+            'In the corner',
+            'Count the lines that lead out of the bottom left corner. Where can you play to capture the white stone there?',
+            'The black stone blocks the way up. Fill the crossing to the right of the corner.',
+            capture(),
+          ),
         ),
-      ),
+      },
       puzzle(
         'B5 C6 C4 E4 F5 F3 G4',
         'C5 F6 B2',
-        'You spotted the one stone with just one liberty. In Go that danger is called atari.',
+        'You found the stone with just one liberty. A stone or group with one liberty left is in atari.',
         step(
           'Spot the capture',
-          'One white stone has only one liberty. Find it and make the capture.',
-          'Compare the two stones near the top. Which one touches three black stones?',
+          'The board is bigger now. Only one white stone has just one liberty. Find it and capture it in one move.',
+          'Compare the two white stones near the top. Which one already has three sides blocked?',
           capture(),
         ),
       ),
@@ -604,7 +667,16 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
     pos: move.ok && !isQuiz(s) ? move.pos : p,
     captured: move.ok && !isQuiz(s) ? move.captured : [],
   })
-  if (!move.ok && move.error === 'occupied') return feedback(false, errors.occupied, [], true)
+  if (!move.ok && move.error === 'occupied') {
+    if (goal.kind === 'surround') {
+      const note =
+        p.cells[at] === 'B'
+          ? 'Your stones stay where you place them. Add a new black stone on a red dot.'
+          : 'You capture a stone by surrounding it. Play beside the center stone on a red dot.'
+      return feedback(false, note, [], true)
+    }
+    return feedback(false, errors.occupied, [], true)
+  }
   if (goal.kind === 'suicide' || goal.kind === 'ko') {
     return feedback(
       !move.ok && move.error === goal.kind,
@@ -626,6 +698,21 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
   const after = move.pos
   const group = (point: string) => chain(after, index(after, point))
   switch (goal.kind) {
+    case 'surround': {
+      const target = index(p, goal.target)
+      const open = chain(p, target).liberties
+      if (open.includes(at)) return feedback(true)
+      const diagonal =
+        Math.abs(Math.floor(at / p.size) - Math.floor(target / p.size)) === 1 &&
+        Math.abs((at % p.size) - (target % p.size)) === 1
+      return feedback(
+        false,
+        diagonal
+          ? 'A diagonal doesn’t block a side. Follow a line from the center stone to a red dot.'
+          : 'That move is too far away to block a side. Play on a red dot next to the center stone.',
+        open,
+      )
+    }
     case 'capture': {
       if (move.captured.length >= goal.count) return feedback(true)
       if (move.captured.length)
@@ -657,7 +744,9 @@ export function attempt(p: Position, s: Step, at: number): Attempt {
       })
       return feedback(
         false,
-        'White can still breathe. Fill the last empty crossing directly beside the threatened stones.',
+        target < 0
+          ? 'Look for a white stone or group with only one open side.'
+          : 'White still has an open side. Play on the red dot to fill the last liberty.',
         target < 0 ? [] : chain(p, target).liberties,
       )
     }

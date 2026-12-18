@@ -2,12 +2,13 @@
 
 [**Play Go Grove**](https://alimohammed1624.github.io/go-grove/)
 
-Learn the board game Go with Mochi. Start by taking a single stone, then learn to spot a threat, choose a trade, read a ladder and count a finished board.
+Learn the board game Go with Mochi. Start on an empty 5×5 board. Place your first stone, watch White reply and surround a stone to take it off the board. Later lessons teach you to spot a threat, choose a trade, read a ladder and count a finished board.
 
 ## Playing
 
 - **Learn** opens 34 puzzles across eight lessons. Tap or click a crossing to play. Use the arrow keys and Enter or Space on a keyboard.
-- **Hint** gives a clue. **Show me** demonstrates a move and rewinds so you can try it yourself. The lesson menu lets you revisit any position.
+- **Hint** gives a clue. **Show me** demonstrates a move. In the first lesson, choose **Try it** when you’re ready to play the move yourself. Later demonstrations rewind automatically.
+- **See before** and **See after** let you compare the board on either side of a capture in the first lesson. To replay the introduction, choose **Learn → First captures → Your first stone**.
 - **Practice** offers 5×5, 7×7 and 9×9 boards against a simple computer opponent or a friend sharing the device.
 - **Progress** keeps track of completed puzzles and practice results. Solve assisted puzzles again without help to clear them from review.
 

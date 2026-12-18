@@ -93,7 +93,7 @@ test('both game types end at two passes, and a move breaks the sequence', () => 
 })
 
 test('Mochi takes a winning capture and saves a threatened chain', () => {
-  const pos = initial(course[0])
+  const pos = setup(7, 'C4 D5 D3', 'B6 D4 F2')
   const take = suggest({ ...firstTurn(7), pos }, 'capture', () => 0)
   assert.equal(take, index(pos, 'E4'))
   const ending = advance({ ...firstTurn(7), pos }, take) as Turn
@@ -147,12 +147,46 @@ test('a suggested snapback can start from either point', () => {
   }
 })
 
+test('all six opening paths capture just the center stone on the fourth move', () => {
+  const intro = course[0]
+  const empty = initial(intro)
+  assert.equal(empty.size, 5)
+  assert.equal(empty.cells, '.'.repeat(25))
+  const center = index(empty, 'C3')
+  const orders = ['C2 D3 C4', 'C2 C4 D3', 'D3 C2 C4', 'D3 C4 C2', 'C4 C2 D3', 'C4 D3 C2']
+  for (const order of orders) {
+    let pos = empty
+    const moves = ['B3', ...order.split(' ')]
+    for (const [i, point] of moves.entries()) {
+      const step = intro.steps[i]
+      const at = index(pos, point)
+      const chosen = attempt(pos, step, at)
+      assert.ok(chosen.ok)
+      assert.deepEqual(chosen.captured, i === 3 ? [center] : [])
+      pos = chosen.pos
+      if (i < 3) {
+        const reply = move(pos, replyTo(step, pos, at)!, 'W')
+        assert.deepEqual(reply.captured, [])
+        pos = reply.pos
+        assert.equal(pos.cells[center], 'W')
+        assert.equal(chain(pos, center).liberties.length, 3 - i)
+      }
+    }
+    assert.equal(pos.cells[center], '.')
+    assert.ok(neighbors(pos, center).every((at) => pos.cells[at] === 'B'))
+    assert.equal([...pos.cells].filter((v) => v === 'W').length, 2)
+  }
+  const review = intro.review!
+  const reviewBoard = initial(review)
+  assert.deepEqual(answers(reviewBoard, review.steps[0]), [index(reviewBoard, 'E4')])
+})
+
 // Independently enumerated goal fixtures catch both unintended extra answers
 // and legal alternatives that an overly specific validator might reject.
 const expected = [
-  'E4',
-  'C4',
-  'G3',
+  'B3 C2,C4,D3 C2,C4,D3 C2,C4,D3',
+  'D4',
+  'E2',
   'B1',
   'D5',
   'E3',
@@ -196,7 +230,10 @@ course.forEach((puzzle, id) => {
         if (!m.ok) assert.ok(m.note, 'missing feedback for ' + coord(p, i))
       }
       const accepted = answers(p, s)
-      const fixture = expected[id].split(' ')[t].split(',')
+      const fixture = expected[id]
+        .split(' ')
+        [t].split(',')
+        .filter((point) => s.goal.kind !== 'surround' || p.cells[index(p, point)] === '.')
       assert.deepEqual(accepted.map((at) => coord(p, at)).sort(), branch ? [branch] : fixture.sort())
       for (const at of accepted) {
         const m = attempt(p, s, at)
